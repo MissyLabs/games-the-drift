@@ -71,7 +71,7 @@ describe('pubkey format validation', () => {
       type: 'challenge:solution',
       nodeId: 'n-0',
       sector: { x: 0, y: 0 },
-      solution: {},
+      solution: { preimage: 'abc', nonce: 0 },
       solverPubkeyHex: 'short',
     })).toBe('Invalid solverPubkeyHex format');
   });

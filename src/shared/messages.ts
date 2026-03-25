@@ -448,13 +448,17 @@ export function validateMessage(payload: Record<string, unknown>): string | null
   }
 
   switch (payload.type) {
-    case 'challenge:solution':
+    case 'challenge:solution': {
       if (!payload.nodeId) return 'Missing nodeId';
       if (!payload.sector) return 'Missing sector';
       if (!payload.solution) return 'Missing solution';
+      const sol = payload.solution as Record<string, unknown>;
+      if (!sol.preimage) return 'Missing solution.preimage';
+      if (sol.nonce === undefined || sol.nonce === null) return 'Missing solution.nonce';
       if (!payload.solverPubkeyHex) return 'Missing solverPubkeyHex';
       if (!isValidPubkeyHex(payload.solverPubkeyHex)) return 'Invalid solverPubkeyHex format';
       break;
+    }
 
     case 'build:request':
       if (!payload.nodeId) return 'Missing nodeId';

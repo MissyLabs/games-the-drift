@@ -586,14 +586,18 @@ describe('validateMessage', () => {
     })).toBe('Missing solution');
     expect(validateMessage({
       type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 }, solution: {},
-    })).toBe('Missing solverPubkeyHex');
+    })).toBe('Missing solution.preimage');
     expect(validateMessage({
       type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
-      solution: {}, solverPubkeyHex: 'abc',
+      solution: { preimage: 'abc' },
+    })).toBe('Missing solution.nonce');
+    expect(validateMessage({
+      type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
+      solution: { preimage: 'abc', nonce: 0 }, solverPubkeyHex: 'abc',
     })).toBe('Invalid solverPubkeyHex format');
     expect(validateMessage({
       type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
-      solution: {}, solverPubkeyHex: PUBKEY_A,
+      solution: { preimage: 'abc', nonce: 42 }, solverPubkeyHex: PUBKEY_A,
     })).toBeNull();
   });
 
