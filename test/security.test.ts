@@ -18,6 +18,7 @@ import {
   createBuildRequest,
   createPlayerJoin,
   createPlayerLeave,
+  createSectorEnter,
   generateNonce,
   validateMessage,
 } from '../src/shared/messages.js';
@@ -630,6 +631,28 @@ describe('validateMessage', () => {
     expect(validateMessage({
       type: 'sector:enter', sector: { x: 0, y: 0 }, playerPubkeyHex: 'abc',
     })).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// createSectorEnter factory
+// ---------------------------------------------------------------------------
+
+describe('createSectorEnter factory', () => {
+  it('creates a sector:enter payload with correct type', () => {
+    const payload = createSectorEnter({ x: 1, y: -1 }, 'testpubkey');
+    expect(payload.type).toBe('sector:enter');
+    expect(payload.sector).toEqual({ x: 1, y: -1 });
+    expect(payload.playerPubkeyHex).toBe('testpubkey');
+    expect(payload.timestamp).toBeGreaterThan(0);
+  });
+
+  it('includes a current timestamp', () => {
+    const before = Date.now();
+    const payload = createSectorEnter({ x: 0, y: 0 }, 'pk');
+    const after = Date.now();
+    expect(payload.timestamp).toBeGreaterThanOrEqual(before);
+    expect(payload.timestamp).toBeLessThanOrEqual(after);
   });
 });
 
