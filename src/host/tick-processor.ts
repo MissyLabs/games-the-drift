@@ -228,6 +228,8 @@ export class TickProcessor {
           if (hasCompleted && !hasCompletedAlive && node.structures.filter(s => s.buildProgress >= 100).length === 0) {
             node.structures = [];
             node.owner = null;
+            // Clean up any orphaned build queue entry for this node
+            this.sectorManager.getBuildQueue().delete(node.nodeId);
             result.decayedNodes.push({
               nodeId: node.nodeId,
               sectorKey: key,
