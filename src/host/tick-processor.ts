@@ -10,7 +10,7 @@ import { SectorManager } from './sector-manager.js';
 export interface TickResult {
   resourcesProduced: Map<string, { resources: ResourceInventory; details: Array<{ nodeId: string; resource: ResourceType; amount: number }> }>;
   decayedNodes: Array<{ nodeId: string; sectorKey: string; owner: string }>;
-  completedBuilds: Array<{ nodeId: string; sectorKey: string; builder: string; structureType: StructureType }>;
+  completedBuilds: Array<{ nodeId: string; sectorKey: string; builder: string; structureType: StructureType; isUpgrade?: boolean; newLevel?: number }>;
   sectorEvents: Array<{ sectorKey: string; event: SectorEvent }>;
 }
 
@@ -61,32 +61,39 @@ export class TickProcessor {
         let amount = node.productionRate;
         const resource = node.resource;
 
-        // Bonus from completed extractors
+        // Bonus from completed extractors (production scales with level)
         const extractors = node.structures.filter(
           s => s.type === 'extractor' && s.buildProgress >= 100,
         );
-        amount += extractors.length * EXTRACTOR_PRODUCTION_RATE;
+        for (const ext of extractors) {
+          amount += EXTRACTOR_PRODUCTION_RATE * ext.level;
+        }
 
-        // Beacon bonus: check if any beacon exists in same sector
+        // Beacon bonus: check if any beacon exists in same sector (scales with level)
         const sector = this.sectorManager.getSectorByKey(sectorKey);
         if (sector) {
           for (const sectorNode of sector.nodes) {
             const beacons = sectorNode.structures.filter(
               s => s.type === 'beacon' && s.buildProgress >= 100,
             );
-            amount += beacons.length * BEACON_BONUS_RATE;
+            for (const beacon of beacons) {
+              amount += BEACON_BONUS_RATE * beacon.level;
+            }
           }
         }
 
         resources[resource] = (resources[resource] || 0) + amount;
         details.push({ nodeId: node.nodeId, resource, amount });
 
-        // Refinery: produces PLASMA from other resources
+        // Refinery: produces PLASMA from other resources (scales with level)
         const refineries = node.structures.filter(
           s => s.type === 'refinery' && s.buildProgress >= 100,
         );
         if (refineries.length > 0) {
-          const plasmaAmount = refineries.length * REFINERY_PRODUCTION_RATE;
+          let plasmaAmount = 0;
+          for (const ref of refineries) {
+            plasmaAmount += REFINERY_PRODUCTION_RATE * ref.level;
+          }
           resources['PLASMA'] = (resources['PLASMA'] || 0) + plasmaAmount;
           details.push({ nodeId: node.nodeId, resource: 'PLASMA', amount: plasmaAmount });
         }
@@ -162,11 +169,23 @@ export class TickProcessor {
   private processBuilds(result: TickResult): void {
     const completed = this.sectorManager.processBuildTick();
     for (const entry of completed) {
+      // For upgrades, find the new level
+      let newLevel: number | undefined;
+      if (entry.isUpgrade && entry.upgradeStructureIndex !== undefined) {
+        const found = this.sectorManager.findNode(entry.nodeId);
+        if (found) {
+          const structure = found.node.structures[entry.upgradeStructureIndex];
+          newLevel = structure?.level;
+        }
+      }
+
       result.completedBuilds.push({
         nodeId: entry.nodeId,
         sectorKey: entry.sectorKey,
         builder: entry.builderPubkey,
         structureType: entry.structureType,
+        isUpgrade: entry.isUpgrade,
+        newLevel,
       });
     }
   }

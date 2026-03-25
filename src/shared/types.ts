@@ -142,6 +142,10 @@ export interface BuildQueueEntry {
   builderPubkey: string;
   ticksRemaining: number;
   resourceCost: ResourceInventory;
+  /** If true, this is a level upgrade rather than a new build. */
+  isUpgrade?: boolean;
+  /** For upgrades, the index of the structure being upgraded. */
+  upgradeStructureIndex?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -179,8 +183,11 @@ export type DriftMessageType =
   | 'challenge:solution'
   | 'challenge:already-claimed'
   | 'build:request'
+  | 'upgrade:request'
+  | 'upgrade:complete'
   | 'alliance:propose'
   | 'alliance:accept'
+  | 'alliance:leave'
   | 'resource:transfer'
   | 'resource:produced'
   | 'tick:update';
@@ -307,6 +314,29 @@ export interface ResourceProducedPayload {
   tick: number;
   resources: ResourceInventory;
   details: Array<{ nodeId: string; resource: ResourceType; amount: number }>;
+}
+
+/** Sent via encrypted DM from player to host to request a structure upgrade. */
+export interface UpgradeRequestPayload {
+  type: 'upgrade:request';
+  nodeId: string;
+  sector: Coords;
+  /** Index of the structure in the node's structures array. */
+  structureIndex: number;
+  builderPubkeyHex: string;
+  timestamp: number;
+  signature: string;
+}
+
+/** Broadcast by the host when a structure upgrade completes. */
+export interface UpgradeCompletePayload {
+  type: 'upgrade:complete';
+  nodeId: string;
+  sector: Coords;
+  structure: StructureType;
+  newLevel: number;
+  upgradedBy: string;
+  tick: number;
 }
 
 /** Broadcast on `game:drift` at the start of every tick. */

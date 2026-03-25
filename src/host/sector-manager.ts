@@ -4,6 +4,7 @@ import {
   REFINERY_BUILD_TICKS, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, BEACON_BUILD_TICKS,
   WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE, WALL_BUILD_TICKS,
+  MAX_STRUCTURE_LEVEL, UPGRADE_COST_MULTIPLIER, UPGRADE_TICKS,
 } from '../shared/constants.js';
 
 /** Get build cost for a structure type. */
@@ -124,11 +125,19 @@ export class SectorManager {
         completed.push(entry);
         this.buildQueue.delete(nodeId);
 
-        // Mark structure as complete
         if (found) {
-          const building = found.node.structures.find(s => s.buildProgress < 100);
-          if (building) {
-            building.buildProgress = 100;
+          if (entry.isUpgrade && entry.upgradeStructureIndex !== undefined) {
+            // Upgrade: increment the structure's level
+            const structure = found.node.structures[entry.upgradeStructureIndex];
+            if (structure) {
+              structure.level++;
+            }
+          } else {
+            // New build: mark structure as complete
+            const building = found.node.structures.find(s => s.buildProgress < 100);
+            if (building) {
+              building.buildProgress = 100;
+            }
           }
         }
       }
@@ -152,5 +161,53 @@ export class SectorManager {
 
   getBuildQueue(): Map<string, BuildQueueEntry> {
     return this.buildQueue;
+  }
+
+  /**
+   * Get the upgrade cost for a structure at the given level.
+   * Cost is base build cost * UPGRADE_COST_MULTIPLIER * current level.
+   */
+  getUpgradeCost(structureType: StructureType, currentLevel: number): ResourceInventory | null {
+    if (currentLevel >= MAX_STRUCTURE_LEVEL) return null;
+    const baseCost = getBuildCost(structureType);
+    const result: ResourceInventory = {};
+    for (const [resource, amount] of Object.entries(baseCost)) {
+      result[resource] = Math.ceil(amount * UPGRADE_COST_MULTIPLIER * currentLevel);
+    }
+    return result;
+  }
+
+  /**
+   * Start upgrading a structure. Returns null on success, error string on failure.
+   */
+  startUpgrade(nodeId: string, ownerPubkey: string, structureIndex: number): { error: string | null; cost: ResourceInventory | null } {
+    const found = this.findNode(nodeId);
+    if (!found) return { error: 'Node not found', cost: null };
+    if (found.node.owner !== ownerPubkey) return { error: 'Not the owner', cost: null };
+
+    const structure = found.node.structures[structureIndex];
+    if (!structure) return { error: 'Structure not found', cost: null };
+    if (structure.buildProgress < 100) return { error: 'Structure not complete', cost: null };
+    if (structure.level >= MAX_STRUCTURE_LEVEL) return { error: 'Max level reached', cost: null };
+
+    // Check if already upgrading this node
+    if (this.buildQueue.has(nodeId)) return { error: 'Build/upgrade already in progress', cost: null };
+
+    const cost = this.getUpgradeCost(structure.type, structure.level);
+    if (!cost) return { error: 'Cannot upgrade', cost: null };
+
+    const sectorKey = `${found.sector.coords.x},${found.sector.coords.y}`;
+    this.buildQueue.set(nodeId, {
+      nodeId,
+      sectorKey,
+      structureType: structure.type,
+      builderPubkey: ownerPubkey,
+      ticksRemaining: UPGRADE_TICKS,
+      resourceCost: cost,
+      isUpgrade: true,
+      upgradeStructureIndex: structureIndex,
+    });
+
+    return { error: null, cost };
   }
 }

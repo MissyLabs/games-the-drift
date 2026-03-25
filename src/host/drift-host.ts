@@ -32,6 +32,7 @@ import type {
   Alliance,
   AllianceTerms,
   AllianceAcceptPayload,
+  AllianceLeavePayload,
   ResourceTransferPayload,
 } from '../shared/types.js';
 import {
@@ -658,6 +659,21 @@ export class DriftHost {
           );
           break;
 
+        case 'alliance:leave':
+          await this.handleAllianceLeave(
+            payload as unknown as AllianceLeavePayload,
+            senderPubkey,
+          );
+          break;
+
+        case 'upgrade:request':
+          await this.handleUpgradeRequest(
+            payload as unknown as { type: string; nodeId: string; sector: Coords; structureIndex: number; builderPubkeyHex: string },
+            envelope.senderPeerId,
+            senderPubkey,
+          );
+          break;
+
         default:
           console.log(`[DriftHost] Unknown DM type: ${payload.type}`);
       }
@@ -757,6 +773,49 @@ export class DriftHost {
     );
 
     console.log(`[DriftHost] Alliance "${alliance.name}" formed: ${alliance.members.map(m => m.slice(0, 8)).join(', ')}`);
+  }
+
+  /**
+   * Process an `alliance:leave` DM. Removes the player from the alliance.
+   * If only one member remains, the alliance is dissolved.
+   */
+  private async handleAllianceLeave(
+    payload: AllianceLeavePayload,
+    senderPubkey: string,
+  ): Promise<void> {
+    const alliance = [...this.alliances.values()].find(
+      a => a.name === payload.allianceName && a.members.includes(senderPubkey),
+    );
+
+    if (!alliance) {
+      console.warn(`[DriftHost] Alliance leave: player not in "${payload.allianceName}"`);
+      return;
+    }
+
+    alliance.members = alliance.members.filter(m => m !== senderPubkey);
+
+    if (alliance.members.length <= 1) {
+      // Dissolve alliance
+      this.alliances.delete(alliance.id);
+      console.log(`[DriftHost] Alliance "${alliance.name}" dissolved (${senderPubkey.slice(0, 8)}... left)`);
+    } else {
+      console.log(`[DriftHost] ${senderPubkey.slice(0, 8)}... left alliance "${alliance.name}"`);
+    }
+
+    // Record on ledger
+    await this.recordLedgerEntry({
+      type: 'drift:alliance',
+      tick: this.currentTick,
+      timestamp: Date.now(),
+      data: {
+        action: 'leave',
+        allianceName: alliance.name,
+        allianceId: alliance.id,
+        leaver: senderPubkey,
+        remainingMembers: alliance.members,
+      },
+      signature: '',
+    });
   }
 
   /**
@@ -1021,6 +1080,61 @@ export class DriftHost {
   }
 
   // -------------------------------------------------------------------------
+  // Private: upgrade request
+  // -------------------------------------------------------------------------
+
+  /**
+   * Handle an `upgrade:request` DM to upgrade an existing structure's level.
+   */
+  private async handleUpgradeRequest(
+    payload: { nodeId: string; sector: Coords; structureIndex: number; builderPubkeyHex: string },
+    senderPeerId: string,
+    senderPubkey: string,
+  ): Promise<void> {
+    const builderPubkey = payload.builderPubkeyHex || senderPubkey;
+    const player = this.players.get(builderPubkey);
+
+    if (!player) {
+      await this.node.sendDirect(senderPeerId, encodePayload(
+        createBuildRejected(payload.nodeId, 'Player not found'),
+      ), senderPubkey);
+      return;
+    }
+
+    const result = this.sectorManager.startUpgrade(
+      payload.nodeId, builderPubkey, payload.structureIndex,
+    );
+
+    if (result.error) {
+      await this.node.sendDirect(senderPeerId, encodePayload(
+        createBuildRejected(payload.nodeId, result.error),
+      ), senderPubkey);
+      return;
+    }
+
+    // Check and deduct resources
+    const cost = result.cost!;
+    for (const [resource, amount] of Object.entries(cost)) {
+      if ((player.inventory[resource] ?? 0) < amount) {
+        // Rollback: remove from build queue
+        this.sectorManager.getBuildQueue().delete(payload.nodeId);
+        await this.node.sendDirect(senderPeerId, encodePayload(
+          createBuildRejected(payload.nodeId, `Insufficient ${resource} for upgrade`),
+        ), senderPubkey);
+        return;
+      }
+    }
+
+    for (const [resource, amount] of Object.entries(cost)) {
+      player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
+    }
+
+    console.log(
+      `[DriftHost] Upgrade started on ${payload.nodeId}[${payload.structureIndex}] by ${builderPubkey.slice(0, 16)}...`,
+    );
+  }
+
+  // -------------------------------------------------------------------------
   // Private: sector enter
   // -------------------------------------------------------------------------
 
@@ -1203,20 +1317,21 @@ export class DriftHost {
       );
     }
 
-    // --- Completed builds ---
+    // --- Completed builds and upgrades ---
     for (const build of result.completedBuilds) {
       const [sx, sy] = build.sectorKey.split(',').map(Number) as [
         number,
         number,
       ];
       const coords: Coords = { x: sx, y: sy };
+      const level = build.isUpgrade ? (build.newLevel ?? 2) : 1;
 
       // Broadcast the completion on the sector tag.
       const completeEvent = createBuildComplete(
         build.nodeId,
         coords,
         build.structureType,
-        1,
+        level,
         build.builder,
         this.currentTick,
       );
@@ -1240,6 +1355,8 @@ export class DriftHost {
           sector: coords,
           structure: build.structureType,
           builder: build.builder,
+          level,
+          isUpgrade: build.isUpgrade ?? false,
         },
         signature: '',
       });
@@ -1248,7 +1365,7 @@ export class DriftHost {
         coords,
         build.nodeId,
         build.structureType,
-        1,
+        level,
         build.builder,
         this.currentTick,
       );

@@ -83,6 +83,15 @@ export const WALL_BUILD_TICKS = 2;
 /** Decay resistance multiplier for nodes with a wall (structures decay slower). */
 export const WALL_DECAY_RESISTANCE = 0.5;
 
+/** Maximum level a structure can be upgraded to. */
+export const MAX_STRUCTURE_LEVEL = 3;
+
+/** CRYSTAL cost multiplier per upgrade level (cost = base * level). */
+export const UPGRADE_COST_MULTIPLIER = 1.5;
+
+/** Ticks required per upgrade level. */
+export const UPGRADE_TICKS = 2;
+
 // ---------------------------------------------------------------------------
 // Resources
 // ---------------------------------------------------------------------------
