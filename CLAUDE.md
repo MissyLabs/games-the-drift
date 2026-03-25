@@ -37,11 +37,16 @@ npm install
 npm run build          # tsc
 npm test               # vitest
 
-# Start a game host
+# Start a game host (also starts spectator web server)
 npx tsx src/bin/start-host.ts
 
 # Start a player bot (in another terminal)
 npx tsx src/bin/start-player.ts
+
+# Start a standalone spectator web server (optional, can also run embedded in host)
+npx tsx src/bin/start-spectator.ts --port 8080
+
+# Open browser to http://localhost:8080 to watch the game
 ```
 
 ## Architecture
@@ -60,20 +65,28 @@ src/
     explorer.ts            -- Exploration strategy
     solver.ts              -- Challenge solving (hash preimage computation)
     builder.ts             -- Build decision-making
+  spectator/
+    spectator-server.ts    -- HTTP + WebSocket server for human spectators
+    public/
+      index.html           -- Single-page spectator UI (vanilla HTML/CSS/JS, no build step)
+      style.css            -- Spectator UI styling
+      app.js               -- Client-side: WebSocket connection, grid map rendering, event log
   shared/
     types.ts               -- Shared TypeScript interfaces and types
     messages.ts            -- Message creation helpers with signing
     scoring.ts             -- Score calculation from ledger data
     constants.ts           -- Game constants (tick interval, decay rate, etc.)
   bin/
-    start-host.ts          -- CLI entry point for hosting a game
+    start-host.ts          -- CLI entry point for hosting a game (embeds spectator server)
     start-player.ts        -- CLI entry point for running a player bot
+    start-spectator.ts     -- CLI entry point for standalone spectator web server
 test/
   host.test.ts
   player.test.ts
   world-generator.test.ts
   challenge.test.ts
   tick-processor.test.ts
+  spectator-server.test.ts
   integration.test.ts
 ```
 
