@@ -681,6 +681,66 @@ main {
 .bot-6 { background-color: #14b8a6; }
 .bot-7 { background-color: #f97316; }
 
+/* Settings overlay */
+#settings-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.7);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#settings-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 20px;
+  max-width: 320px;
+  width: 90%;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+#settings-panel h2 {
+  color: var(--accent-cyan);
+  font-size: 0.9rem;
+  margin-bottom: 12px;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.setting-row:last-of-type {
+  border-bottom: none;
+}
+
+.setting-row label {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.setting-row select,
+.setting-row input[type="checkbox"] {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
 /* Help overlay */
 #help-overlay {
   position: fixed;

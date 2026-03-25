@@ -114,6 +114,34 @@
     </aside>
   </main>
 
+  <div id="settings-overlay" style="display:none">
+    <div id="settings-panel">
+      <h2>Settings</h2>
+      <div class="setting-row">
+        <label for="setting-max-events">Max events in log</label>
+        <select id="setting-max-events">
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="200" selected>200</option>
+          <option value="500">500</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="setting-animations">Sector flash animations</label>
+        <input type="checkbox" id="setting-animations" checked>
+      </div>
+      <div class="setting-row">
+        <label for="setting-toasts">Toast notifications</label>
+        <input type="checkbox" id="setting-toasts" checked>
+      </div>
+      <div class="setting-row">
+        <label for="setting-minimap">Show mini-map</label>
+        <input type="checkbox" id="setting-minimap" checked>
+      </div>
+      <p style="margin-top:12px;color:var(--text-dim);font-size:0.7rem">Press <kbd>s</kbd> or click outside to close</p>
+    </div>
+  </div>
+
   <div id="help-overlay" style="display:none">
     <div id="help-panel">
       <h2>Keyboard Shortcuts</h2>
@@ -125,6 +153,7 @@
         <tr><td><kbd>c</kbd></td><td>Clear event log</td></tr>
         <tr><td><kbd>p</kbd></td><td>Pause / resume event log</td></tr>
         <tr><td><kbd>m</kbd></td><td>Mute / unmute toast notifications</td></tr>
+        <tr><td><kbd>s</kbd></td><td>Toggle settings panel</td></tr>
         <tr><td><kbd>?</kbd></td><td>Toggle this help</td></tr>
       </table>
       <h2 style="margin-top:12px">Game Overview</h2>

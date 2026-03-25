@@ -21,7 +21,7 @@
   /** Map from pubkeyHex -> color index */
   const botColors = new Map();
   let nextColorIndex = 0;
-  const MAX_EVENTS = 200;
+  var MAX_EVENTS = 200;
 
   /** Currently active bot filter (full pubkeyHex or 'all'). */
   var activeBotFilter = 'all';
@@ -212,7 +212,7 @@
    * @param {string} flashClass - CSS class name ('claim-flash', 'decay-flash', 'build-flash')
    */
   function flashSector(coords, flashClass) {
-    if (!coords) return;
+    if (!coords || !animationsEnabled) return;
     var cell = sectorGrid.querySelector('[data-x="' + coords.x + '"][data-y="' + coords.y + '"]');
     if (!cell) return;
     cell.classList.remove('claim-flash', 'decay-flash', 'build-flash');
@@ -1563,6 +1563,9 @@
       case 'm':
         toggleToastMute();
         break;
+      case 's':
+        toggleSettings();
+        break;
     }
   });
 
@@ -1627,6 +1630,59 @@
   if (helpOverlay) {
     helpOverlay.addEventListener('click', function (evt) {
       if (evt.target === helpOverlay) toggleHelp();
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Settings panel
+  // -----------------------------------------------------------------------
+
+  var settingsOverlay = document.getElementById('settings-overlay');
+  var animationsEnabled = true;
+
+  function toggleSettings() {
+    if (!settingsOverlay) return;
+    settingsOverlay.style.display = settingsOverlay.style.display === 'none' ? 'flex' : 'none';
+  }
+
+  if (settingsOverlay) {
+    settingsOverlay.addEventListener('click', function (evt) {
+      if (evt.target === settingsOverlay) toggleSettings();
+    });
+  }
+
+  // Max events setting
+  var maxEventsSelect = document.getElementById('setting-max-events');
+  if (maxEventsSelect) {
+    maxEventsSelect.addEventListener('change', function () {
+      MAX_EVENTS = parseInt(maxEventsSelect.value, 10) || 200;
+    });
+  }
+
+  // Animations setting
+  var animationsCheckbox = document.getElementById('setting-animations');
+  if (animationsCheckbox) {
+    animationsCheckbox.addEventListener('change', function () {
+      animationsEnabled = animationsCheckbox.checked;
+    });
+  }
+
+  // Toast setting
+  var toastsCheckbox = document.getElementById('setting-toasts');
+  if (toastsCheckbox) {
+    toastsCheckbox.addEventListener('change', function () {
+      toastsMuted = !toastsCheckbox.checked;
+      var btn = document.getElementById('mute-toasts');
+      if (btn) btn.textContent = toastsMuted ? 'Unmute' : 'Mute';
+    });
+  }
+
+  // Minimap setting
+  var minimapCheckbox = document.getElementById('setting-minimap');
+  var minimapContainer = document.getElementById('minimap-container');
+  if (minimapCheckbox && minimapContainer) {
+    minimapCheckbox.addEventListener('change', function () {
+      minimapContainer.style.display = minimapCheckbox.checked ? 'block' : 'none';
     });
   }
 
