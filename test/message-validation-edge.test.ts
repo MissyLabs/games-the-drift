@@ -38,7 +38,7 @@ function makeConfig(): GameConfig {
     challengeDifficultyBase: 18,
     tickInterval: 60000,
     resourceTypes: ['CRYSTAL', 'ORE', 'PLASMA'],
-    structureTypes: ['extractor', 'refinery', 'beacon', 'wall'],
+    structureTypes: ['extractor', 'refinery', 'beacon', 'wall', 'teleporter'],
   };
 }
 

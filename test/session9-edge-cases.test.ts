@@ -218,7 +218,7 @@ describe('Build edge cases', () => {
   });
 
   it('handles build cost correctly for different structure types', () => {
-    const types: StructureType[] = ['extractor', 'refinery', 'beacon', 'wall'];
+    const types: StructureType[] = ['extractor', 'refinery', 'beacon', 'wall', 'teleporter'];
     for (const type of types) {
       const cost = getBuildCost(type, 1);
       expect(cost).toBeDefined();
@@ -229,7 +229,7 @@ describe('Build edge cases', () => {
   });
 
   it('upgrade costs increase with level', () => {
-    const types: StructureType[] = ['extractor', 'refinery', 'beacon', 'wall'];
+    const types: StructureType[] = ['extractor', 'refinery', 'beacon', 'wall', 'teleporter'];
     for (const type of types) {
       const cost1 = getBuildCost(type, 1);
       const cost2 = getBuildCost(type, 2);
@@ -440,7 +440,7 @@ describe('Multiple players competing for nodes', () => {
 
 describe('Build timing', () => {
   it('build ticks vary by structure type', () => {
-    const types: StructureType[] = ['extractor', 'refinery', 'beacon', 'wall'];
+    const types: StructureType[] = ['extractor', 'refinery', 'beacon', 'wall', 'teleporter'];
     const ticks = types.map(t => getBuildTicks(t, 1));
     // All should be positive
     for (const t of ticks) {

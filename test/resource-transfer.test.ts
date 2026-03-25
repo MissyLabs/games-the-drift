@@ -245,7 +245,7 @@ describe('Build costs for all structure types', () => {
   });
 
   it('all build ticks are positive integers', () => {
-    for (const type of ['extractor', 'refinery', 'beacon', 'wall'] as const) {
+    for (const type of ['extractor', 'refinery', 'beacon', 'wall', 'teleporter'] as const) {
       const ticks = getBuildTicks(type);
       expect(ticks).toBeGreaterThan(0);
       expect(Number.isInteger(ticks)).toBe(true);

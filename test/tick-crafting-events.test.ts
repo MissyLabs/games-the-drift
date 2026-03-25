@@ -19,6 +19,7 @@ import type {
   NodeState,
   Structure,
   Alliance,
+  StructureType,
 } from '../src/shared/types.js';
 import { CRAFTING_RECIPES, DECAY_THRESHOLD } from '../src/shared/constants.js';
 
@@ -45,7 +46,7 @@ function makePlayer(pubkey: string, sectors: string[] = ['0,0']): PlayerState {
 
 function addStructure(
   node: NodeState,
-  type: 'extractor' | 'refinery' | 'beacon' | 'wall' = 'extractor',
+  type: StructureType = 'extractor',
   level = 1,
 ): void {
   node.structures.push({
