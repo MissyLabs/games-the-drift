@@ -169,6 +169,15 @@ describe('DmDispatcher handler paths', () => {
       const sector = ctx.sectorManager.getSector({ x: 0, y: 0 })!;
       const node = sector.nodes[0];
 
+      // Force a hash-preimage challenge with high difficulty so a random
+      // string can never pass verification.
+      node.challenge = {
+        type: 'hash-preimage',
+        difficulty: 32,
+        target: '00'.repeat(32),
+        seed: 'test-challenge-seed',
+      };
+
       vi.spyOn(ctx.dmValidator, 'validate').mockResolvedValue({
         valid: true,
         payload: {
