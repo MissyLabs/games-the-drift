@@ -91,6 +91,25 @@ export function chooseChallengeType(seed: string, nodeId: string, tick: number):
   return 'pattern-match';
 }
 
+/**
+ * Compute a distance-based difficulty bonus from a node ID.
+ *
+ * Sectors farther from the origin have slightly higher difficulty, making
+ * exploration more rewarding but riskier.  The bonus is +1 difficulty per
+ * 5 sectors of Chebyshev distance from the origin (max +5 at radius 25+).
+ *
+ * @param nodeId - Node identifier in format `n-{x}.{y}.{index}`.
+ * @returns Non-negative difficulty bonus.
+ */
+export function distanceDifficultyBonus(nodeId: string): number {
+  const match = nodeId.match(/^n-(-?\d+)\.(-?\d+)\.\d+$/);
+  if (!match) return 0;
+  const x = parseInt(match[1], 10);
+  const y = parseInt(match[2], 10);
+  const distance = Math.max(Math.abs(x), Math.abs(y));
+  return Math.min(5, Math.floor(distance / 5));
+}
+
 export function generateChallenge(
   seed: string,
   nodeId: string,
@@ -99,9 +118,12 @@ export function generateChallenge(
 ): Challenge {
   const challengeSeed = hashHex(seed, 'challenge', nodeId, `${tick}`);
 
-  // Dynamic difficulty: base + scaling with active bots in the sector
+  // Dynamic difficulty: base + bot scaling + distance bonus
   // Each bot beyond the first adds 1 bit of difficulty
-  const dynamicDifficulty = CHALLENGE_DIFFICULTY_BASE + Math.max(0, activeBotCount - 1);
+  // Distance from origin adds up to 5 bits
+  const dynamicDifficulty = CHALLENGE_DIFFICULTY_BASE
+    + Math.max(0, activeBotCount - 1)
+    + distanceDifficultyBonus(nodeId);
 
   // Choose challenge type deterministically
   const challengeType = chooseChallengeType(seed, nodeId, tick);

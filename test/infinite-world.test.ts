@@ -12,6 +12,7 @@ import {
   generateSector,
   getAdjacentSectors,
   isInBounds,
+  distanceDifficultyBonus,
 } from '../src/host/world-generator.js';
 import { SectorManager } from '../src/host/sector-manager.js';
 import { GRID_SIZE, MAX_EXPLORE_RADIUS, NODES_PER_SECTOR } from '../src/shared/constants.js';
@@ -59,6 +60,46 @@ describe('generateSector', () => {
     const farSector = generateSector(SEED, { x: 40, y: -30 });
     expect(farSector.nodes).toHaveLength(NODES_PER_SECTOR);
     expect(farSector.coords).toEqual({ x: 40, y: -30 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// distanceDifficultyBonus
+// ---------------------------------------------------------------------------
+
+describe('distanceDifficultyBonus', () => {
+  it('returns 0 for nodes at the origin', () => {
+    expect(distanceDifficultyBonus('n-0.0.0')).toBe(0);
+    expect(distanceDifficultyBonus('n-0.0.3')).toBe(0);
+  });
+
+  it('returns 0 for nodes within distance 4 of origin', () => {
+    expect(distanceDifficultyBonus('n-1.1.0')).toBe(0);
+    expect(distanceDifficultyBonus('n-4.0.0')).toBe(0);
+  });
+
+  it('returns 1 for nodes at distance 5-9', () => {
+    expect(distanceDifficultyBonus('n-5.0.0')).toBe(1);
+    expect(distanceDifficultyBonus('n-0.9.0')).toBe(1);
+  });
+
+  it('returns 2 for nodes at distance 10-14', () => {
+    expect(distanceDifficultyBonus('n-10.0.0')).toBe(2);
+  });
+
+  it('caps at 5 for nodes at distance 25+', () => {
+    expect(distanceDifficultyBonus('n-25.0.0')).toBe(5);
+    expect(distanceDifficultyBonus('n-50.50.0')).toBe(5);
+  });
+
+  it('works with negative coordinates', () => {
+    expect(distanceDifficultyBonus('n--10.5.0')).toBe(2);
+    expect(distanceDifficultyBonus('n-0.-15.0')).toBe(3);
+  });
+
+  it('returns 0 for malformed node IDs', () => {
+    expect(distanceDifficultyBonus('invalid')).toBe(0);
+    expect(distanceDifficultyBonus('')).toBe(0);
   });
 });
 
