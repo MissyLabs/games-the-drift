@@ -192,6 +192,19 @@ export class DriftPlayer {
       this.actionLoop = null;
     }
 
+    // Send player:leave so the host can write a session summary immediately
+    // instead of waiting for a transport-level disconnect.
+    try {
+      await this.node.broadcast([GAME_TAG], encodePayload({
+        type: 'player:leave',
+        playerPubkeyHex: this.node.getPublicKeyHex(),
+        timestamp: Date.now(),
+      }));
+    } catch {
+      // Best-effort: if the network is already down, the host will
+      // detect the disconnect via the transport callback.
+    }
+
     await this.node.stop();
     console.log('[DriftPlayer] Stopped.');
   }

@@ -1864,6 +1864,22 @@ export class DriftHost {
         signature: '',
       });
 
+      // Track co-builds: increment if an ally is in the same sector
+      const builderAlliances = this.getPlayerAlliances(build.builder);
+      if (builderAlliances.length > 0) {
+        const alliedInSector = [...this.players.entries()].some(([pubkey, p]) => {
+          if (pubkey === build.builder) return false;
+          if (!p.subscribedSectors.has(build.sectorKey)) return false;
+          return builderAlliances.some(a => a.members.includes(pubkey));
+        });
+        if (alliedInSector) {
+          this.coBuildsCount.set(
+            build.builder,
+            (this.coBuildsCount.get(build.builder) ?? 0) + 1,
+          );
+        }
+      }
+
       if (build.isUpgrade) {
         await this.spectator.upgradeCompleted(
           coords,
