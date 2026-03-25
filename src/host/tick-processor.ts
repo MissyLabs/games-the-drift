@@ -123,19 +123,22 @@ export class TickProcessor {
             ? Math.round(DECAY_HEALTH_PER_TICK * WALL_DECAY_RESISTANCE)
             : DECAY_HEALTH_PER_TICK;
 
-          // Gradual decay: reduce health of all structures
-          let allDestroyed = true;
+          // Gradual decay: reduce health of all completed structures
+          let hasCompletedAlive = false;
+          let hasCompleted = false;
           for (const structure of node.structures) {
             if (structure.buildProgress < 100) continue; // Don't decay incomplete builds
+            hasCompleted = true;
             structure.health = Math.max(0, structure.health - decayRate);
-            if (structure.health > 0) allDestroyed = false;
+            if (structure.health > 0) hasCompletedAlive = true;
           }
 
           // Remove destroyed structures (health === 0)
           node.structures = node.structures.filter(s => s.health > 0 || s.buildProgress < 100);
 
-          // If all structures destroyed, unclaim the node
-          if (allDestroyed || node.structures.length === 0) {
+          // If all completed structures destroyed, unclaim the node
+          // (but not if there are only incomplete builds remaining)
+          if (hasCompleted && !hasCompletedAlive && node.structures.filter(s => s.buildProgress >= 100).length === 0) {
             node.structures = [];
             node.owner = null;
             result.decayedNodes.push({
