@@ -444,6 +444,62 @@
 - Network partition and reconciliation
 - Host failover (multi-host model)
 
+### Teleporter Structure (Session 14)
+- **Build costs**: Requires all 3 resources (CRYSTAL, ORE, PLASMA)
+- **Build time**: 6 ticks (longest of all structures)
+- **Most expensive**: Total cost exceeds all other structure types
+- **Only PLASMA user**: Only structure requiring PLASMA to build
+- **SectorManager integration**: Enqueue/dequeue build correctly
+- **Not-owner rejection**: Cannot build teleporter on another's node
+- **Upgrade costs**: Scale with level like other structures
+- **Max-level cap**: Returns null for level 3 teleporter upgrade
+- **Normal decay**: No special decay resistance (unlike wall)
+- **Wall protection**: Teleporter benefits from wall decay resistance on same node
+- **Destruction**: Teleporter removed when health reaches 0
+- **No production**: Teleporter does not produce resources
+- **Build completion**: Completes after TELEPORTER_BUILD_TICKS
+- **DM build request**: Correctly deducts all 3 resources
+- **PLASMA check**: Rejects build when player lacks PLASMA
+- **Builder priority**: Teleporter lower priority than refinery/beacon/wall
+- **Upgrade with PLASMA**: Builder can upgrade teleporter when resources available
+- **Constants validation**: All teleporter constants are positive integers
+
+### Logic-Puzzle Challenge (Session 14)
+- **Constraint satisfaction**: Hash bytes must match (byte & mask) === value
+- **Valid solution**: Correctly verifies solutions meeting all constraints
+- **Invalid solution**: Rejects solutions failing constraints
+- **Empty constraints**: Returns false
+- **Undefined constraints**: Returns false
+- **Undefined params**: Returns false
+- **Out-of-range position**: Rejects positions >= 32
+- **Negative position**: Rejects negative positions
+- **Solvable**: Solver finds solutions for simple nibble constraints
+- **Two constraints**: Solver handles multiple constraints
+- **Impossible constraints**: Returns null for out-of-range positions
+- **Unified dispatch**: verifyAnySolution and solveAnyChallenge handle logic-puzzle
+- **Generation**: generateTypedChallenge creates valid constraints
+- **Solvability**: Generated challenges are solvable at various difficulties
+- **Determinism**: Same seed produces same constraints
+- **Seed variance**: Different seeds produce different constraints
+- **Position collision prevention**: No two constraints target same position
+- **Distribution**: Logic-puzzle appears ~13% of generated challenges
+- **Cross-verification**: Solutions don't cross-verify between challenges
+
+### State Persistence Hardening (Session 14)
+- **Save success**: Returns true on successful write
+- **Save failure**: Returns false when directory creation fails
+- **Unknown version**: Returns null for version != 1
+- **Invalid JSON**: Returns null for corrupted file
+- **Nonexistent dir**: Returns null gracefully
+- **Teleporter roundtrip**: Teleporter structures survive save/load
+- **Scoring roundtrip**: co-builds, transfers, firstSectorVisitors survive
+- **Empty state**: Empty maps save and load correctly
+
+### Entry Point Robustness (Session 14)
+- **unhandledRejection**: Logged via Logger in both entry points
+- **Signal handler errors**: try/catch prevents unclean shutdown
+- **Logger migration**: All entry points use Logger, no direct console.*
+
 ### Ledger
 - Ledger entry ordering under concurrent writes
 - Ledger consensus quorum failures
