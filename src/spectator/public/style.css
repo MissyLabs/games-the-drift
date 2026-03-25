@@ -106,12 +106,56 @@ main {
   overflow: hidden;
 }
 
-#grid-panel h2 {
+#grid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+#grid-header h2 {
   font-size: 0.9rem;
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  margin-bottom: 0.75rem;
+}
+
+#grid-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#grid-controls button {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  padding: 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s;
+}
+
+#grid-controls button:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+#zoom-level {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  min-width: 36px;
+  text-align: center;
+}
+
+#grid-viewport {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 #sector-grid {

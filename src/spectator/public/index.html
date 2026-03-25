@@ -20,8 +20,18 @@
 
   <main>
     <section id="grid-panel">
-      <h2>Sector Map</h2>
-      <div id="sector-grid"></div>
+      <div id="grid-header">
+        <h2>Sector Map</h2>
+        <div id="grid-controls">
+          <button id="zoom-in" title="Zoom in">+</button>
+          <span id="zoom-level">100%</span>
+          <button id="zoom-out" title="Zoom out">−</button>
+          <button id="zoom-reset" title="Reset zoom">Reset</button>
+        </div>
+      </div>
+      <div id="grid-viewport">
+        <div id="sector-grid"></div>
+      </div>
     </section>
 
     <aside id="sidebar">

@@ -39,9 +39,15 @@
   const alliancesList = document.getElementById('alliances-list');
   const colorLegend = document.getElementById('color-legend');
   const eventFilters = document.getElementById('event-filters');
+  const zoomInBtn = document.getElementById('zoom-in');
+  const zoomOutBtn = document.getElementById('zoom-out');
+  const zoomResetBtn = document.getElementById('zoom-reset');
+  const zoomLevelEl = document.getElementById('zoom-level');
 
   /** Currently active event filter category. */
   var activeFilter = 'all';
+  /** Current zoom level (1.0 = 100%). */
+  var zoomLevel = 1.0;
 
   // -----------------------------------------------------------------------
   // WebSocket connection
@@ -699,6 +705,37 @@
       if (btn && btn.dataset.filter) {
         applyFilter(btn.dataset.filter);
       }
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Zoom controls
+  // -----------------------------------------------------------------------
+
+  function applyZoom() {
+    sectorGrid.style.transform = 'scale(' + zoomLevel + ')';
+    sectorGrid.style.transformOrigin = 'center center';
+    if (zoomLevelEl) zoomLevelEl.textContent = Math.round(zoomLevel * 100) + '%';
+  }
+
+  if (zoomInBtn) {
+    zoomInBtn.addEventListener('click', function () {
+      zoomLevel = Math.min(2.0, zoomLevel + 0.1);
+      applyZoom();
+    });
+  }
+
+  if (zoomOutBtn) {
+    zoomOutBtn.addEventListener('click', function () {
+      zoomLevel = Math.max(0.3, zoomLevel - 0.1);
+      applyZoom();
+    });
+  }
+
+  if (zoomResetBtn) {
+    zoomResetBtn.addEventListener('click', function () {
+      zoomLevel = 1.0;
+      applyZoom();
     });
   }
 
