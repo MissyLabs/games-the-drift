@@ -478,14 +478,21 @@ export function generateTypedChallenge(
     case 'logic-puzzle': {
       // Generate 1-2 byte constraints from the seed.
       // Each constraint: (hash[position] & mask) === value
-      // Using high-bit masks (0xF0) keeps solutions ~16x more common
-      // than full-byte constraints, ensuring solvability.
+      // Using 2-bit masks (0xC0) keeps solutions common enough (~1/4 per
+      // constraint) to ensure solvability within reasonable attempt counts.
+      // Two constraints at 1/4 each = ~1/16 probability per attempt.
       const constraintHash = createHash('sha256').update(seed + ':constraints').digest();
       const numConstraints = 1 + (constraintHash[0] % 2); // 1 or 2 constraints
       const constraints: Array<{ position: number; mask: number; value: number }> = [];
+      const usedPositions = new Set<number>();
       for (let i = 0; i < numConstraints; i++) {
-        const position = constraintHash[1 + i * 3] % 32; // byte position 0-31
-        const mask = 0xF0; // upper nibble mask for solvability
+        let position = constraintHash[1 + i * 3] % 32; // byte position 0-31
+        // Ensure no two constraints target the same position (would conflict)
+        while (usedPositions.has(position)) {
+          position = (position + 1) % 32;
+        }
+        usedPositions.add(position);
+        const mask = 0xC0; // top 2 bits mask for reliable solvability
         const value = constraintHash[2 + i * 3] & mask;
         constraints.push({ position, mask, value });
       }
