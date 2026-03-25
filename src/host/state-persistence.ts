@@ -9,6 +9,7 @@
 
 import { writeFile, readFile, access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Logger } from '../shared/logger.js';
 import type {
   SectorState,
   PlayerState,
@@ -92,9 +93,11 @@ const SNAPSHOT_FILE = 'game-state.json';
 
 export class StatePersistence {
   private readonly dir: string;
+  private readonly log: Logger;
 
   constructor(dataDir: string) {
     this.dir = dataDir;
+    this.log = new Logger({ component: 'StatePersistence' });
   }
 
   /** Save a full game state snapshot to disk. */
@@ -110,7 +113,7 @@ export class StatePersistence {
     resourceTransfersCount?: Map<string, number>,
     firstSectorVisitors?: Set<string>,
     sectorFirstEntrant?: Map<string, string>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const snapshot: GameSnapshot = {
       version: 1,
       timestamp: Date.now(),
@@ -168,8 +171,10 @@ export class StatePersistence {
       await mkdir(this.dir, { recursive: true });
       const path = join(this.dir, SNAPSHOT_FILE);
       await writeFile(path, JSON.stringify(snapshot, null, 2), 'utf-8');
+      return true;
     } catch (err) {
-      console.error('[StatePersistence] Failed to save snapshot:', err);
+      this.log.error('Failed to save snapshot', { error: String(err) });
+      return false;
     }
   }
 
@@ -181,7 +186,7 @@ export class StatePersistence {
       const data = await readFile(path, 'utf-8');
       const snapshot = JSON.parse(data) as GameSnapshot;
       if (snapshot.version !== 1) {
-        console.warn('[StatePersistence] Unknown snapshot version:', snapshot.version);
+        this.log.warn('Unknown snapshot version', { version: snapshot.version });
         return null;
       }
       return snapshot;

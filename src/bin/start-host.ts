@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { DriftHost } from '../host/drift-host.js';
+import { Logger } from '../shared/logger.js';
+
+const log = new Logger({ component: 'start-host' });
 
 const args = process.argv.slice(2);
 const seed = args.find((a) => a.startsWith('--seed='))?.split('=')[1];
@@ -14,18 +17,31 @@ const host = new DriftHost({
   exploreRadius,
 });
 
+process.on('unhandledRejection', (reason) => {
+  log.error('Unhandled rejection', { reason: String(reason) });
+});
+
 process.on('SIGINT', async () => {
-  console.log('\nShutting down...');
-  await host.stop();
+  log.info('Shutting down (SIGINT)...');
+  try {
+    await host.stop();
+  } catch (err) {
+    log.error('Error during shutdown', { error: String(err) });
+  }
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
-  await host.stop();
+  log.info('Shutting down (SIGTERM)...');
+  try {
+    await host.stop();
+  } catch (err) {
+    log.error('Error during shutdown', { error: String(err) });
+  }
   process.exit(0);
 });
 
 host.start().catch((err) => {
-  console.error('Failed to start host:', err);
+  log.error('Failed to start host', { error: String(err) });
   process.exit(1);
 });

@@ -146,7 +146,6 @@ export class DriftHost {
   private startTime = 0;
 
   private readonly persistence: StatePersistence;
-  private saveTimer: ReturnType<typeof setInterval> | null = null;
 
   /** Alliance lifecycle management. */
   private readonly allianceManager = new AllianceManager();
@@ -392,11 +391,6 @@ export class DriftHost {
     if (this.tickTimer !== null) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
-    }
-
-    if (this.saveTimer !== null) {
-      clearInterval(this.saveTimer);
-      this.saveTimer = null;
     }
 
     // Drain the DM queue so any in-flight messages complete before shutdown.

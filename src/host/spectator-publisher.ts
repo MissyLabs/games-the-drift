@@ -10,6 +10,7 @@ import type { MagicNode } from 'leyline';
 import type { Coords, StructureType, PlayerScore, ResourceInventory } from '../shared/types.js';
 import { SPECTATE_TAG } from '../shared/constants.js';
 import { encodePayload } from '../shared/messages.js';
+import { Logger } from '../shared/logger.js';
 
 /**
  * Publishes structured spectator events to the `game:drift/spectate` pub/sub
@@ -18,6 +19,7 @@ import { encodePayload } from '../shared/messages.js';
  * the game itself.
  */
 export class SpectatorPublisher {
+  private readonly log = new Logger({ component: 'Spectator' });
   constructor(private node: MagicNode) {}
 
   /**
@@ -30,7 +32,7 @@ export class SpectatorPublisher {
     try {
       await this.node.broadcast([SPECTATE_TAG], encodePayload(event));
     } catch (err) {
-      console.error('[Drift:Spectator] Failed to publish event:', err);
+      this.log.error('Failed to publish event', { error: String(err) });
     }
   }
 
