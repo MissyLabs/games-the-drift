@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType, StructureType } from '../shared/types.js';
+import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType, StructureType, CraftJob, CraftingRecipe } from '../shared/types.js';
 import {
   DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE, REFINERY_PRODUCTION_RATE,
   BEACON_BONUS_RATE, DECAY_HEALTH_PER_TICK, REPAIR_HEALTH_PER_TICK,
-  WALL_DECAY_RESISTANCE,
+  WALL_DECAY_RESISTANCE, CRAFTING_RECIPES,
 } from '../shared/constants.js';
 import { SectorManager } from './sector-manager.js';
 
@@ -12,10 +12,13 @@ export interface TickResult {
   decayedNodes: Array<{ nodeId: string; sectorKey: string; owner: string }>;
   completedBuilds: Array<{ nodeId: string; sectorKey: string; builder: string; structureType: StructureType; isUpgrade?: boolean; newLevel?: number }>;
   sectorEvents: Array<{ sectorKey: string; event: SectorEvent }>;
+  completedCrafts: Array<{ job: CraftJob; recipe: CraftingRecipe }>;
 }
 
 export class TickProcessor {
   private worldSeed: string;
+  /** Active craft jobs keyed by `nodeId:recipeId`. */
+  private readonly craftQueue: Map<string, CraftJob> = new Map();
 
   constructor(
     private sectorManager: SectorManager,
@@ -25,12 +28,67 @@ export class TickProcessor {
     this.worldSeed = worldSeed;
   }
 
+  /** Get the craft queue (for persistence / inspection). */
+  getCraftQueue(): Map<string, CraftJob> {
+    return this.craftQueue;
+  }
+
+  /**
+   * Start a craft job. Returns null on success, or an error string.
+   */
+  startCraft(recipeId: string, nodeId: string, sectorKey: string, crafterPubkey: string): string | null {
+    const recipe = CRAFTING_RECIPES.find(r => r.id === recipeId);
+    if (!recipe) return 'Unknown recipe';
+
+    // Check node has the required structure at the right level
+    const found = this.sectorManager.findNode(nodeId);
+    if (!found) return 'Node not found';
+    if (found.node.owner !== crafterPubkey) return 'Not the owner';
+
+    const requiredStructure = found.node.structures.find(
+      s => s.type === recipe.requiredStructure && s.buildProgress >= 100 && s.level >= recipe.minLevel,
+    );
+    if (!requiredStructure) {
+      return `Requires ${recipe.requiredStructure} level ${recipe.minLevel}`;
+    }
+
+    // Check not already crafting at this node
+    const craftKey = `${nodeId}:${recipeId}`;
+    if (this.craftQueue.has(craftKey)) return 'Craft already in progress';
+
+    // Check player has enough resources
+    const player = this.players.get(crafterPubkey);
+    if (!player) return 'Player not found';
+
+    for (const [resource, amount] of Object.entries(recipe.inputs)) {
+      if ((player.inventory[resource] ?? 0) < amount) {
+        return `Insufficient ${resource} (need ${amount}, have ${player.inventory[resource] ?? 0})`;
+      }
+    }
+
+    // Deduct input resources
+    for (const [resource, amount] of Object.entries(recipe.inputs)) {
+      player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
+    }
+
+    this.craftQueue.set(craftKey, {
+      recipeId,
+      nodeId,
+      sectorKey,
+      crafterPubkey,
+      ticksRemaining: recipe.craftTicks,
+    });
+
+    return null;
+  }
+
   processTick(currentTick: number): TickResult {
     const result: TickResult = {
       resourcesProduced: new Map(),
       decayedNodes: [],
       completedBuilds: [],
       sectorEvents: [],
+      completedCrafts: [],
     };
 
     // 1. Process sector events
@@ -44,6 +102,9 @@ export class TickProcessor {
 
     // 4. Process builds
     this.processBuilds(result);
+
+    // 5. Process crafting
+    this.processCrafts(result);
 
     return result;
   }
@@ -187,6 +248,29 @@ export class TickProcessor {
         isUpgrade: entry.isUpgrade,
         newLevel,
       });
+    }
+  }
+
+  /**
+   * Process active craft jobs: advance timers and complete finished crafts.
+   */
+  private processCrafts(result: TickResult): void {
+    for (const [key, job] of this.craftQueue) {
+      job.ticksRemaining--;
+      if (job.ticksRemaining <= 0) {
+        const recipe = CRAFTING_RECIPES.find(r => r.id === job.recipeId);
+        if (recipe) {
+          // Grant output resources to the crafter
+          const player = this.players.get(job.crafterPubkey);
+          if (player) {
+            for (const [resource, amount] of Object.entries(recipe.outputs)) {
+              player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
+            }
+          }
+          result.completedCrafts.push({ job: { ...job }, recipe });
+        }
+        this.craftQueue.delete(key);
+      }
     }
   }
 

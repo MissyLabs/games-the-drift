@@ -36,6 +36,7 @@ import type {
   AllianceLeavePayload,
   ResourceTransferPayload,
   SectorEnterPayload,
+  CraftRequestPayload,
 } from '../shared/types.js';
 import {
   GAME_TAG,
@@ -60,6 +61,8 @@ import {
   createAlreadyClaimed,
   createResourceProduced,
   createTickUpdate,
+  createCraftComplete,
+  createCraftRejected,
   verifyPayload,
   validateMessage,
 } from '../shared/messages.js';
@@ -627,7 +630,7 @@ export class DriftHost {
       }
 
       // Application-level signature verification for signed message types
-      const signedTypes = ['challenge:solution', 'build:request', 'upgrade:request', 'alliance:accept', 'alliance:leave', 'resource:transfer'];
+      const signedTypes = ['challenge:solution', 'build:request', 'upgrade:request', 'alliance:accept', 'alliance:leave', 'resource:transfer', 'craft:request'];
       if (signedTypes.includes(payload.type) && payload.signature) {
         const sigValid = await this.verifyMessageSignature(
           payload as Record<string, unknown>,
@@ -731,6 +734,21 @@ export class DriftHost {
             senderPubkey,
           );
           break;
+
+        case 'craft:request': {
+          const craftPayload = payload as unknown as CraftRequestPayload;
+          if (craftPayload.crafterPubkeyHex && craftPayload.crafterPubkeyHex !== senderPubkey) {
+            console.warn(`[DriftHost] Crafter pubkey mismatch`);
+            this.trackInvalidRequest(senderPubkey);
+            return;
+          }
+          await this.handleCraftRequest(
+            craftPayload,
+            envelope.senderPeerId,
+            senderPubkey,
+          );
+          break;
+        }
 
         default:
           console.log(`[DriftHost] Unknown DM type: ${payload.type}`);
@@ -1301,6 +1319,42 @@ export class DriftHost {
   }
 
   // -------------------------------------------------------------------------
+  // Private: craft request
+  // -------------------------------------------------------------------------
+
+  /**
+   * Handle a `craft:request` DM to start a crafting operation at a node.
+   */
+  private async handleCraftRequest(
+    payload: CraftRequestPayload,
+    senderPeerId: string,
+    senderPubkey: string,
+  ): Promise<void> {
+    const crafterPubkey = payload.crafterPubkeyHex || senderPubkey;
+
+    const error = this.tickProcessor.startCraft(
+      payload.recipeId,
+      payload.nodeId,
+      `${payload.sector.x},${payload.sector.y}`,
+      crafterPubkey,
+    );
+
+    if (error !== null) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(createCraftRejected(payload.recipeId, error)),
+        senderPubkey,
+      );
+      return;
+    }
+
+    console.log(
+      `[DriftHost] Craft started: ${payload.recipeId} at ${payload.nodeId} ` +
+        `by ${crafterPubkey.slice(0, 16)}...`,
+    );
+  }
+
+  // -------------------------------------------------------------------------
   // Private: sector enter
   // -------------------------------------------------------------------------
 
@@ -1558,6 +1612,48 @@ export class DriftHost {
           this.currentTick,
         );
       }
+    }
+
+    // --- Completed crafts ---
+    for (const { job, recipe } of result.completedCrafts) {
+      const [sx, sy] = job.sectorKey.split(',').map(Number) as [number, number];
+      const coords: Coords = { x: sx, y: sy };
+      const tag = sectorTag(sx, sy);
+
+      const craftEvent = createCraftComplete(
+        recipe.id, job.nodeId, coords, job.crafterPubkey, recipe.outputs, this.currentTick,
+      );
+      await this.node.broadcast([tag], encodePayload(craftEvent)).catch((err: unknown) =>
+        console.error('[DriftHost] craft:complete broadcast failed:', err),
+      );
+
+      // Notify crafter via DM about the outputs
+      const player = this.players.get(job.crafterPubkey);
+      if (player) {
+        await this.node.sendDirect(
+          player.peerId,
+          encodePayload(craftEvent),
+          job.crafterPubkey,
+        ).catch(() => {});
+      }
+
+      // Record to ledger
+      await this.recordLedgerEntry({
+        type: 'drift:build',
+        tick: this.currentTick,
+        timestamp: Date.now(),
+        data: {
+          action: 'craft',
+          recipeId: recipe.id,
+          nodeId: job.nodeId,
+          sector: coords,
+          crafter: job.crafterPubkey,
+          outputs: recipe.outputs,
+        },
+        signature: '',
+      });
+
+      console.log(`[DriftHost] Craft complete: ${recipe.name} by ${job.crafterPubkey.slice(0, 16)}...`);
     }
 
     // --- Re-broadcast sector state for all subscribed sectors ---

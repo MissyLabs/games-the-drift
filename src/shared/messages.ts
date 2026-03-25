@@ -486,9 +486,50 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!payload.sector) return 'Missing sector';
       if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
       break;
+
+    case 'craft:request':
+      if (!payload.recipeId) return 'Missing recipeId';
+      if (!payload.nodeId) return 'Missing nodeId';
+      if (!payload.sector) return 'Missing sector';
+      if (!payload.crafterPubkeyHex) return 'Missing crafterPubkeyHex';
+      break;
   }
 
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Craft message factories
+// ---------------------------------------------------------------------------
+
+import type {
+  CraftRequestPayload,
+  CraftCompletePayload,
+  CraftRejectedPayload,
+} from './types.js';
+
+/**
+ * Create a `craft:complete` broadcast payload.
+ */
+export function createCraftComplete(
+  recipeId: string,
+  nodeId: string,
+  sector: Coords,
+  craftedBy: string,
+  outputs: ResourceInventory,
+  tick: number,
+): CraftCompletePayload {
+  return { type: 'craft:complete', recipeId, nodeId, sector, craftedBy, outputs, tick };
+}
+
+/**
+ * Create a `craft:rejected` DM payload.
+ */
+export function createCraftRejected(
+  recipeId: string,
+  reason: string,
+): CraftRejectedPayload {
+  return { type: 'craft:rejected', recipeId, reason };
 }
 
 // Re-export SectorStatePayload type so callers can build sector broadcasts
