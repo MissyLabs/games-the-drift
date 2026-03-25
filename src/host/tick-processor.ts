@@ -230,6 +230,12 @@ export class TickProcessor {
             node.owner = null;
             // Clean up any orphaned build queue entry for this node
             this.sectorManager.getBuildQueue().delete(node.nodeId);
+            // Clean up any orphaned craft queue entries for this node
+            for (const [craftKey] of this.craftQueue) {
+              if (craftKey.startsWith(node.nodeId + ':')) {
+                this.craftQueue.delete(craftKey);
+              }
+            }
             result.decayedNodes.push({
               nodeId: node.nodeId,
               sectorKey: key,
