@@ -25,11 +25,15 @@
    - Prevents prototype pollution via __proto__, constructor, etc. in transfer payloads
    - Reordered transfer validation: key+amount check before balance check
 
-3. **Test expansion**: 1,091 → 1,191 tests (+100) across 4 new test files:
+3. **Test expansion**: 1,091 → 1,274 tests (+183) across 8 new test files:
    - tick-result-handler.test.ts: 32 tests (resource DMs, decay, builds, crafts, periodic tasks, cleanup)
    - player-action-loop.test.ts: 22 tests (explorer spiral, solver guard, builder decisions, alliance logic)
    - security-hardening.test.ts: 17 tests (key sanitization, amount validation, registration enforcement)
    - dm-handler-edge.test.ts: 29 tests (sector manager, alliance manager, score manager, build costs)
+   - host-lifecycle.test.ts: 28 tests (construction, periodic boundaries, subsystem configs, lazy gen)
+   - tick-result-error-handling.test.ts: 8 tests (broadcast/ledger/spectator failures, concurrent events)
+   - scoring-edge-cases.test.ts: 12 tests (formula correctness, integration, large values)
+   - constants-validation.test.ts: 35 tests (tags, mechanics, costs, weights, recipes, resource types)
 
 ### Completed Components
 
@@ -37,7 +41,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,191 tests, all passing (~20s)
+- [x] 1,274 tests, all passing (~20s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -119,11 +123,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,191/1,191 passing (64 test files)
+- Tests: 1,274/1,274 passing (68 test files)
 - Leyline SDK: built and integrated
-- Commits: 132 on master
+- Commits: 137 on master
 - Source: 24 files, ~8,040 lines
-- Tests: 64 files, ~17,150 lines
+- Tests: 68 files, ~18,200 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
