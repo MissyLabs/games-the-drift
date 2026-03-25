@@ -72,7 +72,7 @@ import {
 } from '../shared/messages.js';
 import { generateWorld, generateSeed, generateChallenge } from './world-generator.js';
 import { verifySolution, verifyAnySolution } from './challenge-generator.js';
-import { SectorManager } from './sector-manager.js';
+import { SectorManager, getBuildCost } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
 import { StatePersistence, type GameSnapshot } from './state-persistence.js';
@@ -1147,7 +1147,6 @@ export class DriftHost {
 
     // Determine structure type and costs
     const structureType = payload.structure || 'extractor';
-    const { getBuildCost } = await import('./sector-manager.js');
     const cost = getBuildCost(structureType);
 
     // Enforce resource cost before attempting the build.

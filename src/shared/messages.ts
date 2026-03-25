@@ -493,6 +493,9 @@ export function validateMessage(payload: Record<string, unknown>): string | null
     case 'upgrade:request':
       if (!payload.nodeId) return 'Missing nodeId';
       if (payload.structureIndex === undefined) return 'Missing structureIndex';
+      if (!payload.sector) return 'Missing sector';
+      if (!payload.builderPubkeyHex) return 'Missing builderPubkeyHex';
+      if (!isValidPubkeyHex(payload.builderPubkeyHex)) return 'Invalid builderPubkeyHex format';
       break;
 
     case 'sector:enter':

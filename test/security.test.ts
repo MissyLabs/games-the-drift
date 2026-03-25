@@ -639,7 +639,19 @@ describe('validateMessage', () => {
     expect(validateMessage({ type: 'upgrade:request' })).toBe('Missing nodeId');
     expect(validateMessage({
       type: 'upgrade:request', nodeId: 'n-0', structureIndex: 0,
+    })).toBe('Missing sector');
+    expect(validateMessage({
+      type: 'upgrade:request', nodeId: 'n-0', structureIndex: 0,
+      sector: { x: 0, y: 0 },
+    })).toBe('Missing builderPubkeyHex');
+    expect(validateMessage({
+      type: 'upgrade:request', nodeId: 'n-0', structureIndex: 0,
+      sector: { x: 0, y: 0 }, builderPubkeyHex: 'a'.repeat(64),
     })).toBeNull();
+    expect(validateMessage({
+      type: 'upgrade:request', nodeId: 'n-0', structureIndex: 0,
+      sector: { x: 0, y: 0 }, builderPubkeyHex: 'short',
+    })).toBe('Invalid builderPubkeyHex format');
   });
 
   it('validates sector:enter required fields', () => {
