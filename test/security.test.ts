@@ -621,6 +621,16 @@ describe('validateMessage', () => {
       type: 'upgrade:request', nodeId: 'n-0', structureIndex: 0,
     })).toBeNull();
   });
+
+  it('validates sector:enter required fields', () => {
+    expect(validateMessage({ type: 'sector:enter' })).toBe('Missing sector');
+    expect(validateMessage({
+      type: 'sector:enter', sector: { x: 0, y: 0 },
+    })).toBe('Missing playerPubkeyHex');
+    expect(validateMessage({
+      type: 'sector:enter', sector: { x: 0, y: 0 }, playerPubkeyHex: 'abc',
+    })).toBeNull();
+  });
 });
 
 describe('DriftHost security state', () => {

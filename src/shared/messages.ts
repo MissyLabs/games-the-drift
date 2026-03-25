@@ -456,6 +456,11 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!payload.nodeId) return 'Missing nodeId';
       if (payload.structureIndex === undefined) return 'Missing structureIndex';
       break;
+
+    case 'sector:enter':
+      if (!payload.sector) return 'Missing sector';
+      if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      break;
   }
 
   return null;
