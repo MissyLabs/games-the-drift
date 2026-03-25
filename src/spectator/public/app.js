@@ -715,8 +715,18 @@
   function updateStatusBar() {
     if (!world) return;
     gameStateEl.textContent = 'State: ' + (world.gameState || 'unknown');
-    tickDisplay.textContent = 'Tick: ' + (world.tick || 0);
+    var tickText = 'Tick: ' + (world.tick || 0);
+    if (world.startTime && world.startTime > 0) {
+      var uptimeSec = Math.floor((Date.now() - world.startTime) / 1000);
+      var h = Math.floor(uptimeSec / 3600);
+      var m = Math.floor((uptimeSec % 3600) / 60);
+      var s = uptimeSec % 60;
+      tickText += ' (' + (h > 0 ? h + 'h ' : '') + m + 'm ' + s + 's)';
+    }
+    tickDisplay.textContent = tickText;
     playerCount.textContent = 'Players: ' + (world.players ? world.players.length : 0);
+    // Update known tick interval from snapshot
+    if (world.tickInterval) knownTickInterval = world.tickInterval;
   }
 
   // -----------------------------------------------------------------------

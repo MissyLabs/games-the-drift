@@ -861,6 +861,8 @@ export class DriftHost {
       timestamp: Date.now(),
       gameState: this.gameState,
       seed: this.seed.slice(0, 16) + '...',
+      tickInterval: this.tickInterval,
+      startTime: this.startTime || undefined,
       sectors,
       players,
       alliances,

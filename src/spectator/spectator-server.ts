@@ -26,6 +26,10 @@ export interface WorldSnapshot {
   timestamp: number;
   gameState: string;
   seed?: string;
+  /** Milliseconds between game ticks. */
+  tickInterval?: number;
+  /** Unix ms when the game started (lobby → active transition). */
+  startTime?: number;
   sectors: Array<{
     key: string;
     coords: { x: number; y: number };
