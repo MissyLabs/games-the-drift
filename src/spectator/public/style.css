@@ -507,6 +507,15 @@ main {
 /* Teleport event color */
 .event-type-teleport { color: var(--accent-cyan); }
 
+/* Teleporter network overlay */
+#teleporter-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
 /* Event log */
 #event-panel {
   flex: 1;

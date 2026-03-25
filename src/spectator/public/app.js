@@ -115,6 +115,7 @@
       case 'snapshot':
         world = msg.world;
         renderGrid();
+        renderTeleporterLinks();
         renderLeaderboard();
         renderPlayers();
         renderAlliances();
@@ -206,6 +207,7 @@
       });
     }
     renderGrid();
+    if (e.structure === 'teleporter') renderTeleporterLinks();
     if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
       renderSectorDetails(selectedSector);
     }
@@ -404,6 +406,79 @@
     selectedSector = { x: x, y: y };
     renderGrid();
     renderSectorDetails(selectedSector);
+  }
+
+  /**
+   * Find all sectors that have completed teleporter structures and render SVG
+   * connection lines between them on the grid overlay.
+   */
+  function renderTeleporterLinks() {
+    // Remove old SVG overlay if any.
+    var old = document.getElementById('teleporter-overlay');
+    if (old) old.remove();
+    if (!world || !world.sectors || world.sectors.length === 0) return;
+
+    // Collect sectors with completed teleporters.
+    var teleporterSectors = [];
+    world.sectors.forEach(function (s) {
+      var hasTeleporter = s.nodes.some(function (n) {
+        return n.structures && n.structures.some(function (st) {
+          return st.type === 'teleporter' && st.buildProgress >= 100;
+        });
+      });
+      if (hasTeleporter) teleporterSectors.push(s.coords);
+    });
+
+    if (teleporterSectors.length < 2) return;
+
+    // Get grid bounding box from the rendered grid cells.
+    var gridRect = sectorGrid.getBoundingClientRect();
+    if (gridRect.width === 0 || gridRect.height === 0) return;
+
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.id = 'teleporter-overlay';
+    svg.setAttribute('width', gridRect.width);
+    svg.setAttribute('height', gridRect.height);
+    svg.style.position = 'absolute';
+    svg.style.top = '0';
+    svg.style.left = '0';
+    svg.style.pointerEvents = 'none';
+    svg.style.overflow = 'visible';
+
+    // Map sector coords to center positions within the grid.
+    function getCellCenter(coords) {
+      var cell = sectorGrid.querySelector('[data-x="' + coords.x + '"][data-y="' + coords.y + '"]');
+      if (!cell) return null;
+      var cellRect = cell.getBoundingClientRect();
+      return {
+        x: cellRect.left - gridRect.left + cellRect.width / 2,
+        y: cellRect.top - gridRect.top + cellRect.height / 2
+      };
+    }
+
+    // Draw lines between all pairs of teleporter sectors.
+    for (var i = 0; i < teleporterSectors.length; i++) {
+      for (var j = i + 1; j < teleporterSectors.length; j++) {
+        var a = getCellCenter(teleporterSectors[i]);
+        var b = getCellCenter(teleporterSectors[j]);
+        if (!a || !b) continue;
+
+        var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', a.x);
+        line.setAttribute('y1', a.y);
+        line.setAttribute('x2', b.x);
+        line.setAttribute('y2', b.y);
+        line.setAttribute('stroke', 'var(--accent-cyan, #06b6d4)');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-dasharray', '6,3');
+        line.setAttribute('opacity', '0.6');
+        svg.appendChild(line);
+      }
+    }
+
+    // Insert SVG into grid container.
+    sectorGrid.style.position = 'relative';
+    sectorGrid.appendChild(svg);
   }
 
   // -----------------------------------------------------------------------

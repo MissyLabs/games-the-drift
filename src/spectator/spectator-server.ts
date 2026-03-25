@@ -265,7 +265,12 @@ export class SpectatorServer {
       const data = await readFile(filePath);
       const ext = extname(filePath);
       const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': contentType });
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+      });
       res.end(data);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
