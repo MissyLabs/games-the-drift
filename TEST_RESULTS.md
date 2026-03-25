@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 2,007
-- **Passing**: 2,007
+- **Total Tests**: 2,097
+- **Passing**: 2,097
 - **Failing**: 0
-- **Test Files**: 115
-- **Duration**: ~22 seconds
-- **Last Run**: Session 15
+- **Test Files**: 123
+- **Duration**: ~23 seconds
+- **Last Run**: Session 16
 
 ## Test Files
 
@@ -102,6 +102,14 @@
 | spectator-ui-content.test.ts | 15 | HTML structure, JS WebSocket handling, CSS properties |
 | spectator-publisher-bridge.test.ts | 5 | SpectatorPublisher onEvent callback, all 17 event types |
 | cli-spectator-args.test.ts | 9 | Spectator CLI args, host --spectator-port flag |
+| spectator-http-security.test.ts | 8 | URL-encoded traversal, query strings, null bytes |
+| build-world-snapshot.test.ts | 6 | Host snapshot accessors, seed, port config |
+| spectator-e2e.test.ts | 4 | Publisher→server→WebSocket pipeline, late-joining |
+| teleport-fast-travel.test.ts | 25 | SectorManager teleporter queries, validation, message factories |
+| teleport-player-bot.test.ts | 8 | Player bot teleport decisions, DM response handling |
+| spectator-ui-polish.test.ts | 20 | Color legend, event filters, tooltips, teleport event |
+| teleport-dm-handler.test.ts | 9 | Full teleport dispatch flow, cooldown, alliance, validation |
+| teleport-edge-cases.test.ts | 10 | Level 2+ teleporters, signatures, tampering, edge IDs |
 
 ## Test Categories
 

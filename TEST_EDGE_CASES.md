@@ -523,6 +523,46 @@
 - **UI content validation**: HTML has required elements, JS handles all event types
 - **CSS validation**: Custom properties, responsive breakpoints, animations defined
 
+### Teleporter Fast-Travel (Session 16)
+- **Valid teleport**: Accepted between owned teleporters in different sectors
+- **Source not found**: Non-existent source node rejected
+- **Destination not found**: Non-existent destination node rejected
+- **Unowned source**: Source not owned by player or ally rejected
+- **Unowned destination**: Destination not owned by player or ally rejected
+- **Incomplete source teleporter**: buildProgress < 100 rejected
+- **No teleporter structure**: Node without teleporter structure rejected
+- **Same sector**: Source and destination in same sector rejected
+- **Ally-owned teleporter**: Can teleport using allied player's teleporter
+- **Level 2+ teleporter**: Higher-level teleporters valid for teleport
+- **Null owner source**: Unclaimed node with teleporter rejected
+- **Multi-structure node**: Node with extractor+wall+teleporter correctly recognized
+- **Multiple teleporters across sectors**: 5 teleporters tracked correctly
+- **Cooldown enforcement**: Rapid successive teleports rejected
+- **Cooldown tracking**: Cooldown set after successful teleport
+- **Pubkey mismatch**: Claimed pubkey vs envelope sender mismatch rejected
+- **Unregistered player**: DM from non-registered player rejected
+- **Sector subscription check**: Player must be in source sector
+- **Host subscribes to destination tag**: Host subscribes on successful teleport
+- **Spectator event published**: teleportUsed() called with correct parameters
+- **Signature verification**: createTeleportRequest produces verifiable Ed25519 signature
+- **Signature tampering detection**: Modified destination invalidates signature
+- **Player bot: incomplete teleporter**: No teleport request when source incomplete
+- **Player bot: no host**: No teleport attempted when host disconnected
+- **Player bot: invalid node ID format**: Unparseable node IDs skipped
+- **Player bot: unvisited adjacent preferred**: Walking preferred over teleporting when adjacent unvisited
+- **Player bot: all visited fallback**: Teleports when no unvisited adjacent sectors
+- **Message validation**: All required fields checked (fromSector, fromNodeId, toSector, toNodeId, playerPubkeyHex format)
+
+### Spectator UI Polish (Session 16)
+- **Color legend**: Legend rendered on init with Crystal/Ore/Plasma
+- **Event filter buttons**: All 5 filter categories present in HTML
+- **Filter category mapping**: Events correctly categorized (claim, build, player, alliance)
+- **Active filter state**: New events hidden when not matching active filter
+- **Filter application**: Existing entries shown/hidden on filter change
+- **Leaderboard tooltips**: Column headers have scoring formula descriptions
+- **Node tooltips**: Rich tooltips show owner, resource, structure details
+- **Teleport event**: teleport:used event formatted with arrow notation
+
 ### Ledger
 - Ledger entry ordering under concurrent writes
 - Ledger consensus quorum failures

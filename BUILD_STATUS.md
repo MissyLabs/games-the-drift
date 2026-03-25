@@ -1,8 +1,50 @@
 # BUILD STATUS
 
-## Session 15 - 2026-03-25
+## Session 16 - 2026-03-25
 
-### Status: SPECTATOR WEB UI COMPLETE, 2,007 TESTS
+### Status: TELEPORTER FAST-TRAVEL + UI POLISH, 2,097 TESTS
+
+### What Changed in Session 16
+
+1. **Teleporter fast-travel mechanics** (major feature):
+   - `teleport:request`, `teleport:success`, `teleport:rejected` DM message types
+   - `SectorManager.getPlayerTeleporters()` and `validateTeleport()` methods
+   - Alliance-aware teleportation (can use ally-owned teleporters)
+   - DmDispatcher handler with cooldown enforcement (10s per player)
+   - Player sector subscription management on teleport
+   - Scoring and spectator events for teleportation
+   - `SpectatorPublisher.teleportUsed()` event type (18th spectator event)
+
+2. **Player bot teleport intelligence**:
+   - `PlayerActionEngine.tryTeleport()` — autonomous teleport decisions
+   - Prefers walking to unvisited adjacent sectors over teleporting
+   - Falls back to teleport when all adjacent sectors are visited
+   - Parses node IDs to determine sector coords for destination
+   - Handles `teleport:success` by entering destination sector
+   - Handles `teleport:rejected` gracefully
+
+3. **Spectator web UI polish**:
+   - Resource color legend in header (Crystal/Ore/Plasma with color dots)
+   - Event type filter buttons (All/Claims/Builds/Players/Social)
+   - Descriptive tooltips on leaderboard column headers (scoring formulas)
+   - Rich tooltips on node dots (owner, resource, structures)
+   - `teleport:used` event rendering with cyan color
+   - Event filter category mapping with CSS styling
+   - Filter state preserved across new events
+
+4. **Test expansion**: 2,025 → 2,097 (+72 tests across 4 new files):
+   - teleport-fast-travel.test.ts (25): SectorManager queries/validation, message validation, factories
+   - teleport-player-bot.test.ts (8): action engine teleport decisions, DM response handling
+   - teleport-dm-handler.test.ts (9): full dispatch flow, cooldown, alliance, validation
+   - teleport-edge-cases.test.ts (10): level 2+, signature verification, tampering, edge IDs
+   - spectator-ui-polish.test.ts (20): HTML, CSS, JS polish features, SpectatorPublisher.teleportUsed
+
+5. **Bug fixes**:
+   - Fixed flaky challenge solution test (forced hash-preimage type for deterministic failure)
+
+6. **Message validation**: Added `teleport:request` field validation (fromSector, fromNodeId, toSector, toNodeId, playerPubkeyHex format)
+
+7. **Security**: Teleport cooldown prevents spam, pubkey mismatch check, sender registration check
 
 ### What Changed in Session 15
 
@@ -110,16 +152,20 @@
 - [x] State persistence (JSON snapshots for crash recovery, includes dynamic sectors)
 - [x] Operational diagnostics (getStats for monitoring)
 
-#### Spectator Web UI (NEW in Session 15)
+#### Spectator Web UI
 - [x] SpectatorServer: HTTP static file server + WebSocket relay
 - [x] Client-side UI: sector grid map, leaderboard, players, alliances, event log, sector details
 - [x] Embedded mode in DriftHost (--spectator-port flag)
 - [x] Standalone mode via start-spectator.ts CLI
 - [x] Real-time event relay from SpectatorPublisher to browsers
 - [x] Auto-reconnect, responsive layout, dark theme
-- [x] All 17 spectator event types rendered in event log
+- [x] All 18 spectator event types rendered in event log (including teleport:used)
 - [x] Bot color-coding on sector map and leaderboard
 - [x] No external dependencies (vanilla HTML/CSS/JS)
+- [x] Resource color legend in header
+- [x] Event type filter buttons (All/Claims/Builds/Players/Social)
+- [x] Rich tooltips on node dots, leaderboard headers
+- [x] Teleport event rendering with cyan color
 
 #### Player Bot (6 source files)
 - [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
@@ -179,14 +225,15 @@
 - [x] Cross-game reputation (ledger-derived, deterministic)
 - [x] Configurable explore radius (host options + CLI)
 - [x] Spectator web UI (HTTP + WebSocket, human-viewable in browser)
+- [x] Teleporter fast-travel (cross-sector instant movement via teleporter pairs)
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,025/2,025 passing (118 test files)
+- Tests: 2,097/2,097 passing (123 test files)
 - Leyline SDK: built and integrated
-- Commits: 209 on main
-- Source: 32 files (29 TS + 3 client-side), ~9,500 lines
-- Tests: 115 files, ~32,000 lines
+- Commits: 216 on main
+- Source: 32 files (29 TS + 3 client-side), ~10,000 lines
+- Tests: 120 files, ~34,000 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
@@ -194,9 +241,10 @@
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
 5. Signature enforcement (require signatures when MagicNode API supports it)
-6. Teleporter fast-travel mechanics (allow sector entry via teleporter network)
-7. Inter-sector transport routes (alliance-buildable)
-8. Spectator UI polish (animations, tooltips, graph visualizations)
+6. Inter-sector transport routes (alliance-buildable fast lanes)
+7. Spectator UI further polish (graph visualizations, animations, replay)
+8. Teleporter network visualization in spectator UI
+9. Dynamic difficulty scaling based on teleporter network size
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify

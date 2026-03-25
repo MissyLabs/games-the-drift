@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15, Fast-Travel & UI Polish Session 16
 
 ## MVP Verification Checklist
 
@@ -339,6 +339,39 @@
 - [x] 5 SpectatorPublisher bridge tests (onEvent callback, all 17 types)
 - [x] 9 CLI argument parsing tests (spectator + host --spectator-port)
 
+## Session 16 Improvements
+
+### Teleporter Fast-Travel (Major Feature)
+- [x] `teleport:request`, `teleport:success`, `teleport:rejected` message types
+- [x] SectorManager teleporter validation (ownership, completion, cross-sector)
+- [x] Alliance-aware teleportation (use ally-owned teleporters)
+- [x] DmDispatcher handler with 10s per-player cooldown
+- [x] Player sector subscription management on teleport
+- [x] SpectatorPublisher.teleportUsed() event (18th spectator event type)
+
+### Player Bot Teleport Intelligence
+- [x] Autonomous teleport decisions when all nodes claimed
+- [x] Preference for walking to unvisited sectors over teleporting
+- [x] Fallback to teleport when all adjacent sectors visited
+- [x] Handle teleport:success/rejected DM responses
+
+### Spectator Web UI Polish
+- [x] Resource color legend in header (Crystal/Ore/Plasma)
+- [x] Event type filter buttons (All/Claims/Builds/Players/Social)
+- [x] Descriptive tooltips on leaderboard headers
+- [x] Rich tooltips on node dots (owner, resource, structures)
+- [x] Teleport event rendering with cyan color
+
+### Bug Fixes
+- [x] Fixed flaky challenge solution test (forced hash-preimage type)
+
+### Test Expansion (2,025 → 2,097, +72 tests across 5 new files)
+- [x] 25 teleport fast-travel tests (validation, message factories, message validation)
+- [x] 8 player bot teleport tests (decisions, DM handling)
+- [x] 9 teleport DM handler tests (full flow, cooldown, alliance, validation)
+- [x] 10 teleport edge case tests (signatures, tampering, level 2+, edge IDs)
+- [x] 20 spectator UI polish tests (HTML, CSS, JS features, teleport event)
+
 ## How to Run
 
 ```bash
@@ -348,7 +381,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (2,007 tests, ~22s)
+# Run tests (2,097 tests, ~23s)
 npm test
 
 # Start a game host (with embedded spectator web server)

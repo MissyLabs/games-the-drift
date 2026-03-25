@@ -251,6 +251,22 @@
 - Spectator server is isolated from game logic — crashes don't affect host
 - Embedded and standalone modes both safe
 
+### Teleport Security (Session 16)
+- **Status**: IMPLEMENTED
+- Teleport requests validated via DmDispatcher with full security pipeline:
+  - Sender pubkey mismatch check (claimed vs. envelope)
+  - Unregistered player rejection (all DMs require registration)
+  - 10-second per-player cooldown (TELEPORT_COOLDOWN_MS) prevents spam
+  - Source sector subscription validation (player must be in source sector)
+  - Source/destination teleporter completion check (buildProgress >= 100)
+  - Ownership validation (player or ally must own both teleporters)
+  - Same-sector rejection (source and destination must differ)
+- Alliance-aware: can use allied players' teleporters
+- Message validation: teleport:request requires fromSector, fromNodeId, toSector, toNodeId, valid playerPubkeyHex
+- Signed teleport requests: Ed25519 over canonical JSON (createTeleportRequest with signature)
+- Tampering detection: verified in tests (tampered destination field invalidates signature)
+- No resource cost bypass: teleportation doesn't skip sector entry scoring
+
 ## Security Concerns
 
 ### Low Priority
@@ -271,6 +287,8 @@
 | Pubkey impersonation | Envelope sender verification | DONE |
 | Request flooding | Cooldown system (30s after 10 invalid/tick) | DONE |
 | Alliance abuse | Same-sector/alliance checks + alliance limit | DONE |
+| Teleport spam | Per-player 10s cooldown + sector subscription check | DONE |
+| Teleport spoofing | Pubkey mismatch check + Ed25519 signature | DONE |
 | Message tampering | Application-level Ed25519 verification | DONE |
 | Stale message injection | Timestamp validation (2min window) | DONE |
 | Malformed messages | Field validation before processing | DONE |
