@@ -504,6 +504,29 @@ main {
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
+/* Game stats panel */
+#game-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  padding: 1px 0;
+}
+
+.stat-label {
+  color: var(--text-dim);
+}
+
+.stat-row span:last-child {
+  color: var(--text-primary);
+  font-weight: bold;
+}
+
 /* Teleport event color */
 .event-type-teleport { color: var(--accent-cyan); }
 

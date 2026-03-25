@@ -119,6 +119,7 @@
         renderLeaderboard();
         renderPlayers();
         renderAlliances();
+        renderStats();
         updateStatusBar();
         if (selectedSector) renderSectorDetails(selectedSector);
         break;
@@ -179,6 +180,7 @@
         break;
     }
     updateStatusBar();
+    renderStats();
   }
 
   function applyClaimEvent(e) {
@@ -715,6 +717,44 @@
     gameStateEl.textContent = 'State: ' + (world.gameState || 'unknown');
     tickDisplay.textContent = 'Tick: ' + (world.tick || 0);
     playerCount.textContent = 'Players: ' + (world.players ? world.players.length : 0);
+  }
+
+  // -----------------------------------------------------------------------
+  // Game stats
+  // -----------------------------------------------------------------------
+
+  var statSectors = document.getElementById('stat-sectors');
+  var statClaims = document.getElementById('stat-claims');
+  var statStructures = document.getElementById('stat-structures');
+  var statTeleporters = document.getElementById('stat-teleporters');
+  var statAlliances = document.getElementById('stat-alliances');
+
+  function renderStats() {
+    if (!world) return;
+    var sectors = world.sectors ? world.sectors.length : 0;
+    var claims = 0;
+    var structures = 0;
+    var teleporters = 0;
+
+    if (world.sectors) {
+      world.sectors.forEach(function (s) {
+        s.nodes.forEach(function (n) {
+          if (n.owner) claims++;
+          if (n.structures) {
+            structures += n.structures.length;
+            n.structures.forEach(function (st) {
+              if (st.type === 'teleporter' && st.buildProgress >= 100) teleporters++;
+            });
+          }
+        });
+      });
+    }
+
+    if (statSectors) statSectors.textContent = sectors;
+    if (statClaims) statClaims.textContent = claims;
+    if (statStructures) statStructures.textContent = structures;
+    if (statTeleporters) statTeleporters.textContent = teleporters;
+    if (statAlliances) statAlliances.textContent = (world.alliances ? world.alliances.length : 0);
   }
 
   // -----------------------------------------------------------------------
