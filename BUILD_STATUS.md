@@ -26,12 +26,18 @@
    - `resource:transferred` event for live transfer tracking
    - `upgrade:completed` event (distinct from build:complete)
 
-4. **Test expansion**: 311 → 422 tests (+111)
-   - 51 security tests (signatures, replay, timestamps, nonces, validation, cooldown)
+4. **Test expansion**: 311 → 434 tests (+123)
+   - 55 security tests (signatures, replay, timestamps, nonces, validation, cooldown, factories)
    - 31 game logic edge case tests (concurrent builds, overflow, multi-player)
    - 15 spectator event tests (all 16 event types with mock MagicNode)
    - 11 state persistence roundtrip tests
-   - 3 cooldown system tests
+   - 9 multi-player integration tests (competition, scoring, full game scenario)
+   - 2 message factory tests
+
+5. **Code quality** (3 improvements):
+   - Moved SectorEnterPayload to shared types module (was inline in drift-host.ts)
+   - Added createSectorEnter message factory for consistency
+   - Added sector:enter to DriftMessageType union and message validation
 
 ### Completed Components
 
@@ -39,7 +45,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 422 tests, all passing (~1.5s)
+- [x] 434 tests, all passing (~1.5s)
 
 #### Shared Modules
 - [x] Types (55+ exports: game types, alliance types, sector events, upgrades)
@@ -89,11 +95,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 422/422 passing (18 test files)
+- Tests: 434/434 passing (19 test files)
 - Leyline SDK: built and integrated
-- Commits: 36 on master
+- Commits: 42 on master
 - Source: 17 files, ~5,500 lines
-- Tests: 18 files, ~5,900 lines
+- Tests: 19 files, ~6,350 lines
 
 ### Remaining Work for Future Sessions
 1. Infinite world (beyond 3x3 grid)
@@ -107,5 +113,5 @@
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
 - Leyline SDK in ./leyline/ (already built)
-- 36 commits on master branch
+- 42 commits on master branch
 - State persistence snapshots saved to data directory
