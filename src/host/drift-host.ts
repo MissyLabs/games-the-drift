@@ -62,6 +62,7 @@ import { verifySolution } from './challenge-generator.js';
 import { SectorManager } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
+import { StatePersistence, type GameSnapshot } from './state-persistence.js';
 import { calculateScore, type ScoreInput } from '../shared/scoring.js';
 
 // ---------------------------------------------------------------------------
@@ -137,6 +138,9 @@ export class DriftHost {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private gameState: GameState = 'lobby';
 
+  private readonly persistence: StatePersistence;
+  private saveTimer: ReturnType<typeof setInterval> | null = null;
+
   /**
    * Tracks `"pubkeyHex:sectorKey"` pairs to detect a player's first entry
    * into each sector (used for exploration scoring).
@@ -162,6 +166,7 @@ export class DriftHost {
   constructor(options: DriftHostOptions = {}) {
     this.seed = options.seed ?? generateSeed();
     this.tickInterval = options.tickInterval ?? TICK_INTERVAL;
+    this.persistence = new StatePersistence(options.dataDir ?? './data/host');
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) => {
@@ -218,9 +223,52 @@ export class DriftHost {
     // (useful for local logging / testing).
     this.node.subscribe(SPECTATE_TAG);
 
-    // Build the world and wire up sub-systems.
-    const sectors = generateWorld(this.seed);
-    this.sectorManager = new SectorManager(sectors);
+    // Attempt to restore state from a previous crash.
+    const snapshot = await this.persistence.load();
+    if (snapshot && snapshot.seed === this.seed) {
+      console.log(`[DriftHost] Restoring from snapshot (tick ${snapshot.currentTick})`);
+      this.currentTick = snapshot.currentTick;
+
+      // Restore sectors from snapshot
+      const sectors = new Map<string, SectorState>();
+      for (const ss of snapshot.sectors) {
+        sectors.set(ss.key, {
+          coords: ss.coords,
+          nodes: ss.nodes,
+          terrain: ss.terrain as SectorState['terrain'],
+          adjacentSectors: ss.adjacentSectors,
+          activeEvent: ss.activeEvent,
+        });
+      }
+      this.sectorManager = new SectorManager(sectors);
+
+      // Restore players
+      for (const sp of snapshot.players) {
+        this.players.set(sp.pubkeyHex, StatePersistence.deserializePlayer(sp));
+      }
+
+      // Restore alliances
+      for (const sa of snapshot.alliances) {
+        this.alliances.set(sa.id, sa);
+      }
+
+      // Restore build queue
+      for (const sb of snapshot.buildQueue) {
+        this.sectorManager.getBuildQueue().set(sb.nodeId, {
+          nodeId: sb.nodeId,
+          sectorKey: sb.sectorKey,
+          structureType: sb.structureType as any,
+          builderPubkey: sb.builderPubkey,
+          ticksRemaining: sb.ticksRemaining,
+          resourceCost: sb.resourceCost,
+        });
+      }
+    } else {
+      // Fresh start: generate the world from the seed.
+      const sectors = generateWorld(this.seed);
+      this.sectorManager = new SectorManager(sectors);
+    }
+
     this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);
     this.spectator = new SpectatorPublisher(this.node);
 
@@ -296,6 +344,14 @@ export class DriftHost {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
+
+    if (this.saveTimer !== null) {
+      clearInterval(this.saveTimer);
+      this.saveTimer = null;
+    }
+
+    // Save final state snapshot for crash recovery.
+    await this.saveState();
 
     // Flush session summaries for every player before shutting down.
     for (const [pubkey, player] of this.players) {
@@ -1236,6 +1292,11 @@ export class DriftHost {
       await this.publishMapOverview();
     }
 
+    // --- Periodic state save (every 5 ticks) ---
+    if (this.currentTick % 5 === 0) {
+      await this.saveState();
+    }
+
     if (this.currentTick % 10 === 0) {
       console.log(
         `[DriftHost] Tick ${this.currentTick} | ` +
@@ -1324,6 +1385,18 @@ export class DriftHost {
    *
    * @param entry - The ledger record to persist.
    */
+  /** Save game state to disk for crash recovery. */
+  private async saveState(): Promise<void> {
+    await this.persistence.save(
+      this.seed,
+      this.currentTick,
+      this.sectorManager.getAllSectors(),
+      this.players,
+      this.alliances,
+      this.sectorManager.getBuildQueue(),
+    );
+  }
+
   private async recordLedgerEntry(entry: LedgerEntry): Promise<void> {
     try {
       await this.node.submitToSharedLedger(encodePayload(entry));
