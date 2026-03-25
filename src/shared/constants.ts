@@ -39,7 +39,7 @@ export const DECAY_THRESHOLD = 5;
 /** Maximum number of structures that may be placed on a single node. */
 export const MAX_STRUCTURES_PER_NODE = 3;
 
-/** CRYSTAL produced by a fully-built extractor per tick. */
+/** Resource produced by a fully-built extractor per tick. */
 export const EXTRACTOR_PRODUCTION_RATE = 2;
 
 /** CRYSTAL cost to initiate an extractor build. */
@@ -48,12 +48,41 @@ export const EXTRACTOR_BUILD_COST = 10;
 /** Ticks required to complete an extractor build. */
 export const EXTRACTOR_BUILD_TICKS = 3;
 
+/** CRYSTAL + ORE cost to build a refinery. */
+export const REFINERY_BUILD_COST_CRYSTAL = 20;
+export const REFINERY_BUILD_COST_ORE = 10;
+
+/** Ticks required to complete a refinery build. */
+export const REFINERY_BUILD_TICKS = 5;
+
+/** Refinery converts raw resources into PLASMA per tick. */
+export const REFINERY_PRODUCTION_RATE = 1;
+
+/** CRYSTAL cost to build a beacon. */
+export const BEACON_BUILD_COST = 15;
+
+/** Ticks required to complete a beacon build. */
+export const BEACON_BUILD_TICKS = 2;
+
+/** Beacon increases production rate of all extractors in the sector. */
+export const BEACON_BONUS_RATE = 1;
+
 // ---------------------------------------------------------------------------
 // Resources
 // ---------------------------------------------------------------------------
 
-/** Starting CRYSTAL balance for every player. */
+/** Starting resource balance for every player. */
 export const INITIAL_CRYSTAL = 0;
+export const INITIAL_ORE = 0;
+export const INITIAL_PLASMA = 0;
+
+/** Terrain-to-resource mapping for procedural generation. */
+export const TERRAIN_RESOURCES: Record<string, string[]> = {
+  plains: ['CRYSTAL'],
+  volcanic: ['ORE', 'CRYSTAL'],
+  crystalline: ['CRYSTAL', 'PLASMA'],
+  barren: ['ORE'],
+};
 
 // ---------------------------------------------------------------------------
 // Challenges

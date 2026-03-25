@@ -1,5 +1,27 @@
-import type { SectorState, NodeState, Coords, BuildQueueEntry, Structure } from '../shared/types.js';
-import { MAX_STRUCTURES_PER_NODE, EXTRACTOR_BUILD_TICKS, EXTRACTOR_BUILD_COST } from '../shared/constants.js';
+import type { SectorState, NodeState, Coords, BuildQueueEntry, Structure, StructureType, ResourceInventory } from '../shared/types.js';
+import {
+  MAX_STRUCTURES_PER_NODE, EXTRACTOR_BUILD_TICKS, EXTRACTOR_BUILD_COST,
+  REFINERY_BUILD_TICKS, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
+  BEACON_BUILD_COST, BEACON_BUILD_TICKS,
+} from '../shared/constants.js';
+
+/** Get build cost for a structure type. */
+export function getBuildCost(structureType: StructureType): ResourceInventory {
+  switch (structureType) {
+    case 'extractor': return { CRYSTAL: EXTRACTOR_BUILD_COST };
+    case 'refinery': return { CRYSTAL: REFINERY_BUILD_COST_CRYSTAL, ORE: REFINERY_BUILD_COST_ORE };
+    case 'beacon': return { CRYSTAL: BEACON_BUILD_COST };
+  }
+}
+
+/** Get build ticks for a structure type. */
+export function getBuildTicks(structureType: StructureType): number {
+  switch (structureType) {
+    case 'extractor': return EXTRACTOR_BUILD_TICKS;
+    case 'refinery': return REFINERY_BUILD_TICKS;
+    case 'beacon': return BEACON_BUILD_TICKS;
+  }
+}
 
 export class SectorManager {
   private sectors: Map<string, SectorState>;
@@ -42,7 +64,7 @@ export class SectorManager {
   }
 
   // Start building on a node. Returns null if valid, or error string.
-  startBuild(nodeId: string, builderPubkey: string): string | null {
+  startBuild(nodeId: string, builderPubkey: string, structureType: StructureType = 'extractor'): string | null {
     const found = this.findNode(nodeId);
     if (!found) return 'Node not found';
     if (found.node.owner !== builderPubkey) return 'Not the owner';
@@ -53,19 +75,22 @@ export class SectorManager {
     // Check if already building on this node
     if (this.buildQueue.has(nodeId)) return 'Build already in progress';
 
+    const buildTicks = getBuildTicks(structureType);
+    const resourceCost = getBuildCost(structureType);
+
     const sectorKey = `${found.sector.coords.x},${found.sector.coords.y}`;
     this.buildQueue.set(nodeId, {
       nodeId,
       sectorKey,
-      structureType: 'extractor',
+      structureType,
       builderPubkey,
-      ticksRemaining: EXTRACTOR_BUILD_TICKS,
-      resourceCost: { CRYSTAL: EXTRACTOR_BUILD_COST },
+      ticksRemaining: buildTicks,
+      resourceCost,
     });
 
     // Add in-progress structure
     found.node.structures.push({
-      type: 'extractor',
+      type: structureType,
       level: 1,
       health: 100,
       buildProgress: 0,
@@ -86,8 +111,9 @@ export class SectorManager {
       if (found) {
         const building = found.node.structures.find(s => s.buildProgress < 100);
         if (building) {
+          const totalTicks = getBuildTicks(entry.structureType);
           building.buildProgress = Math.min(100,
-            Math.round(((EXTRACTOR_BUILD_TICKS - entry.ticksRemaining) / EXTRACTOR_BUILD_TICKS) * 100));
+            Math.round(((totalTicks - entry.ticksRemaining) / totalTicks) * 100));
         }
       }
 

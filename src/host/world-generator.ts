@@ -8,8 +8,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { SectorState, NodeState, Coords, TerrainType, Challenge } from '../shared/types.js';
-import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE } from '../shared/constants.js';
+import type { SectorState, NodeState, Coords, TerrainType, Challenge, ResourceType } from '../shared/types.js';
+import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE, TERRAIN_RESOURCES } from '../shared/constants.js';
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -103,17 +103,23 @@ export function generateChallenge(seed: string, nodeId: string, tick: number): C
  * @param coords - Sector grid coordinates.
  * @returns Array of {@link NodeState} objects, length equal to {@link NODES_PER_SECTOR}.
  */
-function generateNodes(seed: string, coords: Coords): NodeState[] {
+function generateNodes(seed: string, coords: Coords, terrain: TerrainType): NodeState[] {
   const nodes: NodeState[] = [];
+  const terrainResources = TERRAIN_RESOURCES[terrain] ?? ['CRYSTAL'];
+
   for (let i = 0; i < NODES_PER_SECTOR; i++) {
     const nodeId = `n-${coords.x}.${coords.y}.${i}`;
     const nodeHash = hashHex(seed, 'node', nodeId);
     const productionRate = 1 + (hexToNumber(nodeHash, 0, 2) % 3); // 1–3
 
+    // Assign resource based on terrain and node index
+    const resourceIndex = hexToNumber(nodeHash, 2, 2) % terrainResources.length;
+    const resource = terrainResources[resourceIndex] as ResourceType;
+
     nodes.push({
       nodeId,
       owner: null,
-      resource: 'CRYSTAL',
+      resource,
       productionRate,
       structures: [],
       challenge: generateChallenge(seed, nodeId, 0), // initial challenge at tick 0
@@ -169,10 +175,11 @@ export function generateWorld(seed: string): Map<string, SectorState> {
     for (let y = -half; y <= half; y++) {
       const coords: Coords = { x, y };
       const key = `${x},${y}`;
+      const terrain = generateTerrain(seed, coords);
       sectors.set(key, {
         coords,
-        nodes: generateNodes(seed, coords),
-        terrain: generateTerrain(seed, coords),
+        nodes: generateNodes(seed, coords, terrain),
+        terrain,
         adjacentSectors: getAdjacentSectors(coords),
       });
     }

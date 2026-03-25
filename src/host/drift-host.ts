@@ -403,8 +403,8 @@ export class DriftHost {
       maxStructuresPerNode: MAX_STRUCTURES_PER_NODE,
       challengeDifficultyBase: CHALLENGE_DIFFICULTY_BASE,
       tickInterval: this.tickInterval,
-      resourceTypes: ['CRYSTAL'],
-      structureTypes: ['extractor'],
+      resourceTypes: ['CRYSTAL', 'ORE', 'PLASMA'],
+      structureTypes: ['extractor', 'refinery', 'beacon'],
     };
 
     const worldInit = createWorldInit(
@@ -922,21 +922,28 @@ export class DriftHost {
       return;
     }
 
+    // Determine structure type and costs
+    const structureType = payload.structure || 'extractor';
+    const { getBuildCost } = await import('./sector-manager.js');
+    const cost = getBuildCost(structureType);
+
     // Enforce resource cost before attempting the build.
-    if ((player.inventory['CRYSTAL'] ?? 0) < EXTRACTOR_BUILD_COST) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(
-          createBuildRejected(payload.nodeId, 'Insufficient resources'),
-        ),
-        senderPubkey,
-      );
-      return;
+    for (const [resource, amount] of Object.entries(cost)) {
+      if ((player.inventory[resource] ?? 0) < amount) {
+        await this.node.sendDirect(
+          senderPeerId,
+          encodePayload(
+            createBuildRejected(payload.nodeId, `Insufficient ${resource}`),
+          ),
+          senderPubkey,
+        );
+        return;
+      }
     }
 
     // Attempt to enqueue the build.  SectorManager returns an error string on
     // failure (not the owner, max structures, already building, etc.).
-    const error = this.sectorManager.startBuild(payload.nodeId, builderPubkey);
+    const error = this.sectorManager.startBuild(payload.nodeId, builderPubkey, structureType);
     if (error !== null) {
       await this.node.sendDirect(
         senderPeerId,
@@ -947,8 +954,9 @@ export class DriftHost {
     }
 
     // Deduct the resource cost only after a successful enqueue.
-    player.inventory['CRYSTAL'] =
-      (player.inventory['CRYSTAL'] ?? 0) - EXTRACTOR_BUILD_COST;
+    for (const [resource, amount] of Object.entries(cost)) {
+      player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
+    }
 
     console.log(
       `[DriftHost] Build started on ${payload.nodeId} by ` +

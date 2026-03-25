@@ -8,11 +8,14 @@
 // Primitive / enum types
 // ---------------------------------------------------------------------------
 
-/** The only resource type in the MVP. */
-export type ResourceType = 'CRYSTAL';
+/** Resource types available in the game. */
+export type ResourceType = 'CRYSTAL' | 'ORE' | 'PLASMA';
 
-/** The only buildable structure in the MVP. */
-export type StructureType = 'extractor';
+/** All valid resource type values. */
+export const RESOURCE_TYPES: readonly ResourceType[] = ['CRYSTAL', 'ORE', 'PLASMA'] as const;
+
+/** Buildable structure types. */
+export type StructureType = 'extractor' | 'refinery' | 'beacon';
 
 /** Proof-of-work challenge variant. */
 export type ChallengeType = 'hash-preimage';
