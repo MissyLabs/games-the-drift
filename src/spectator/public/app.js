@@ -1065,6 +1065,9 @@
       case 'c':
         if (clearEventsBtn) clearEventsBtn.click();
         break;
+      case '?':
+        toggleHelp();
+        break;
     }
   });
 
@@ -1082,6 +1085,23 @@
     renderGrid();
     renderTeleporterLinks();
     renderSectorDetails(selectedSector);
+  }
+
+  // -----------------------------------------------------------------------
+  // Help overlay
+  // -----------------------------------------------------------------------
+
+  var helpOverlay = document.getElementById('help-overlay');
+
+  function toggleHelp() {
+    if (!helpOverlay) return;
+    helpOverlay.style.display = helpOverlay.style.display === 'none' ? 'flex' : 'none';
+  }
+
+  if (helpOverlay) {
+    helpOverlay.addEventListener('click', function (evt) {
+      if (evt.target === helpOverlay) toggleHelp();
+    });
   }
 
   // -----------------------------------------------------------------------
