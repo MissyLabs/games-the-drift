@@ -1,8 +1,60 @@
 # BUILD STATUS
 
-## Session 16 - 2026-03-25
+## Session 17 - 2026-03-25
 
-### Status: TELEPORTER FAST-TRAVEL + UI POLISH, 2,097 TESTS
+### Status: SPECTATOR HARDENING + DIFFICULTY SCALING, 2,465 TESTS
+
+### What Changed in Session 17
+
+1. **Snapshot validation** (security):
+   - `StatePersistence.validateSnapshot()` validates all structural fields
+   - `load()` rejects corrupted/malformed snapshots instead of crashing
+   - 29 dedicated validation tests covering every field type
+
+2. **Spectator web UI enhancements** (major polish):
+   - Connection quality indicator (green/yellow/red based on tick timing)
+   - Bot filter dropdown for event log (filter by player pubkey)
+   - Event replay buffer (last 50 events sent to late-joining browsers)
+   - Game stats panel (sectors, claims, structures, teleporters, alliances, production/tick)
+   - Uptime display (hours/minutes/seconds from game start)
+   - Teleporter network SVG overlay (dashed cyan lines between teleporter sectors)
+   - Sector heat map (claimed density = border glow intensity)
+   - Structure health bars (green/yellow/red with CSS transitions)
+   - Production rate per node in sector details
+   - Owner names color-coded to match grid bot colors
+   - Event counter in status bar
+   - Clickable player list to filter events
+   - Help overlay panel with keyboard shortcuts (press '?')
+   - Clear events button and 'c' keyboard shortcut
+   - Pinch-to-zoom touch gesture for mobile
+
+3. **Keyboard shortcuts**:
+   - +/- zoom, 0 reset, arrows navigate sectors, Escape deselect
+   - 'c' clear events, '?' toggle help
+
+4. **Security hardening**:
+   - HTTP security headers: X-Content-Type-Options, X-Frame-Options, Cache-Control
+   - Content-Security-Policy on HTML files
+   - WebSocket ping/pong heartbeat for dead connection detection
+
+5. **Teleporter-aware difficulty scaling**:
+   - Every 3 completed teleporters in a sector adds +1 bit of challenge difficulty
+   - Applied during per-tick rotation and post-decay regeneration
+   - `SectorManager.countTeleportersInSector()` query method
+
+6. **Explorer improvements**:
+   - `chooseStartingSector(pubkeyHex)` deterministically spreads bots across 3x3 grid
+   - Different bots start in different sectors based on pubkey hash
+
+7. **Test expansion**: 2,117 → 2,465 (+348 tests across 8 new files):
+   - snapshot-validation.test.ts (29): structural field checks, load rejection
+   - spectator-ui-quality-filter.test.ts (20): connection quality, bot filter
+   - host-robustness.test.ts (71): constructors, managers, validators, cleanup
+   - spectator-enhancements-s17.test.ts (54): stats, uptime, heat map, health bars, shortcuts
+   - teleporter-difficulty.test.ts (19): difficulty scaling, stacking, determinism
+   - spectator-replay-heartbeat.test.ts (17): event buffer, late-joiner, headers
+   - explorer-starting-sector.test.ts (22): pubkey distribution, determinism, spread
+   - sector-manager-comprehensive.test.ts (43): lazy gen, build queue, teleporters
 
 ### What Changed in Session 16
 
@@ -133,7 +185,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 2,025 tests, all passing (~22s)
+- [x] 2,465 tests, all passing (~24s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -174,6 +226,21 @@
 - [x] Event type filter buttons (All/Claims/Builds/Players/Social)
 - [x] Rich tooltips on node dots, leaderboard headers
 - [x] Teleport event rendering with cyan color
+- [x] Connection quality indicator (tick timing based, green/yellow/red)
+- [x] Bot filter dropdown for event log
+- [x] Game stats panel (sectors, claims, structures, teleporters, alliances, production)
+- [x] Uptime display in status bar
+- [x] Teleporter network SVG overlay on grid
+- [x] Sector heat map (claim density glow)
+- [x] Structure health bars (green/yellow/red)
+- [x] Keyboard shortcuts (+/- zoom, arrows, Escape, c clear, ? help)
+- [x] Help overlay panel
+- [x] Event replay buffer for late-joining browsers (50 events)
+- [x] WebSocket ping/pong heartbeat
+- [x] Security headers (CSP, X-Content-Type-Options, X-Frame-Options)
+- [x] Pinch-to-zoom touch gesture for mobile
+- [x] Clickable player list for event filtering
+- [x] Event counter in header
 
 #### Player Bot (6 source files)
 - [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
@@ -237,11 +304,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,117/2,117 passing (125 test files)
+- Tests: 2,465/2,465 passing (133 test files)
 - Leyline SDK: built and integrated
-- Commits: 219 on main
-- Source: 32 files (29 TS + 3 client-side), ~10,200 lines
-- Tests: 122 files, ~35,500 lines
+- Commits: 237 on main
+- Source: 32 files (29 TS + 3 client-side), ~11,500 lines
+- Tests: 133 files, ~37,400 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
@@ -250,9 +317,9 @@
 4. Ledger entry ordering under concurrent writes
 5. Signature enforcement (require signatures when MagicNode API supports it)
 6. Inter-sector transport routes (alliance-buildable fast lanes)
-7. Spectator UI further polish (graph visualizations, animations, replay)
-8. Teleporter network visualization in spectator UI
-9. Dynamic difficulty scaling based on teleporter network size
+7. Spectator UI further polish (replay mode, animation improvements)
+8. Graph/chart visualizations (resource production over time, score history)
+9. Alliance visualization on grid (lines between allied players' nodes)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify

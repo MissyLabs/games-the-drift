@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15, Fast-Travel & UI Polish Session 16
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15, Fast-Travel & UI Polish Session 16, Spectator Hardening & Difficulty Session 17
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (2,007 tests)
+- [x] Tests passing (2,465 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -372,6 +372,45 @@
 - [x] 10 teleport edge case tests (signatures, tampering, level 2+, edge IDs)
 - [x] 20 spectator UI polish tests (HTML, CSS, JS features, teleport event)
 
+## Session 17 Improvements
+
+### Snapshot Validation & Security
+- [x] StatePersistence.validateSnapshot() validates all structural fields
+- [x] load() rejects corrupted snapshots instead of crashing
+- [x] HTTP security headers (X-Content-Type-Options, X-Frame-Options, Cache-Control)
+- [x] Content-Security-Policy on HTML files
+- [x] WebSocket ping/pong heartbeat for dead connection detection
+
+### Spectator Web UI Hardening
+- [x] Connection quality indicator (green/yellow/red based on tick arrival timing)
+- [x] Bot filter dropdown for event log (per-player event filtering)
+- [x] Event replay buffer (last 50 events for late-joining browsers)
+- [x] Game stats panel (sectors, claims, structures, teleporters, alliances, production/tick)
+- [x] Uptime display next to tick counter
+- [x] Teleporter network SVG overlay visualization
+- [x] Sector heat map (claim density glow)
+- [x] Structure health bars (green/yellow/red with transitions)
+- [x] Keyboard shortcuts (+/- zoom, arrows navigate, Escape deselect, c clear, ? help)
+- [x] Help overlay panel with keyboard shortcuts and game overview
+- [x] Clear events button and counter
+- [x] Pinch-to-zoom touch gesture for mobile
+- [x] Clickable player list filters events by bot
+- [x] Production rate per node in sector details
+
+### Gameplay Improvements
+- [x] Teleporter-aware difficulty scaling (every 3 teleporters = +1 difficulty bit)
+- [x] Explorer pubkey-based starting sector (spreads bots across 3x3 grid)
+
+### Test Expansion (2,117 → 2,465, +348 tests across 8 new files)
+- [x] 29 snapshot validation tests
+- [x] 71 host robustness tests
+- [x] 54 spectator enhancement tests
+- [x] 20 connection quality/bot filter tests
+- [x] 19 teleporter difficulty tests
+- [x] 17 spectator replay/heartbeat tests
+- [x] 22 explorer starting sector tests
+- [x] 43 sector manager comprehensive tests
+
 ## How to Run
 
 ```bash
@@ -381,7 +420,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (2,097 tests, ~23s)
+# Run tests (2,465 tests, ~24s)
 npm test
 
 # Start a game host (with embedded spectator web server)
