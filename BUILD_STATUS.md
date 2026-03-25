@@ -1,31 +1,33 @@
 # BUILD STATUS
 
-## Session 9 - 2026-03-25
+## Session 10 - 2026-03-25
 
-### Status: SCORE MANAGER EXTRACTION, TEST EXPANSION, SECURITY FIXES
+### Status: PLAYER MANAGER EXTRACTION, SECURITY FIXES, TEST EXPANSION TO 1012
 
-### What Changed in Session 9
+### What Changed in Session 10
 
-1. **Extracted ScoreManager module** (`src/host/score-manager.ts`):
-   - Co-build tracking, resource transfer tracking, first-sector-entrant tracking
-   - Score computation using SectorManager + alliance data
-   - Cleanup method for departed players
-   - Persistence restore from snapshot
-   - drift-host.ts reduced from 2,091 to 2,023 lines
+1. **Extracted PlayerManager module** (`src/host/player-manager.ts`):
+   - Player join/leave/disconnect lifecycle management
+   - Join rate limiting (10s cooldown per pubkey)
+   - Sector enter validation (rate limit, bounds, overcrowding)
+   - Rate-limiting map cleanup for long sessions
+   - Player count queries (countPlayersInSector, getExploredSectorCount)
+   - drift-host.ts reduced from 2,023 to 1,911 lines
 
 2. **Security fixes**:
-   - upgrade:request DMs now verify claimed builderPubkeyHex against envelope sender
-   - Self-alliance prevention in AllianceManager (proposer === accepter rejected)
+   - Replaced dynamic `await import('./sector-manager.js')` with static import in handleBuildRequest
+   - Added `sector` and `builderPubkeyHex` field validation to `upgrade:request` messages
+   - Added pubkey format validation for upgrade:request builderPubkeyHex
 
-3. **Test expansion**: 720 → 864 tests (+144) across 8 new test files:
-   - score-manager.test.ts: 16 tests (co-builds, transfers, first-entrant, compute, cleanup, persistence)
-   - session9-edge-cases.test.ts: 27 tests (tick processing, crafting, builds, challenges, sectors, decay)
-   - dm-dispatch.test.ts: 12 tests (pubkey mismatch detection, DmValidator edge cases)
-   - persistence-roundtrip.test.ts: 11 tests (full save/load for all game state)
-   - alliance-edge-cases.test.ts: 13 tests (self-alliance, limits, leave/rejoin, expiry)
-   - explorer-solver.test.ts: 16 tests (navigation, terrain, spiral, concurrency guard)
-   - builder.test.ts: 19 tests (build/upgrade/craft decisions, resource priority, capacity)
-   - session9-additional.test.ts: 30 tests (determinism, messages, scoring, reputation, constants)
+3. **Test expansion**: 864 → 1012 tests (+148) across 8 new test files:
+   - drift-player-lifecycle.test.ts: 17 tests (construction, inventory, strategies)
+   - host-handlers.test.ts: 37 tests (build costs, challenges, sectors, crafting, scoring)
+   - resource-transfer-edge.test.ts: 22 tests (validation, balance caps, multi-resource)
+   - persistence-errors.test.ts: 8 tests (corrupted files, roundtrip, deserialize)
+   - tick-crafting-events.test.ts: 10 tests (craft queue, progression, production)
+   - player-manager.test.ts: 30 tests (join, leave, disconnect, sector enter, cleanup)
+   - game-flow.test.ts: 11 tests (claim→build→produce, multi-player, alliances, decay)
+   - world-determinism.test.ts: 13 tests (seed determinism, terrain, lazy sectors)
 
 ### Completed Components
 
@@ -33,7 +35,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 864 tests, all passing (~19s)
+- [x] 1,012 tests, all passing (~19s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -44,8 +46,9 @@
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
 - [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
-#### Host Bot (22 source files)
+#### Host Bot (23 source files)
 - [x] DriftHost class (MagicNode composition, full game lifecycle, DM serialisation)
+- [x] PlayerManager (extracted: join, leave, disconnect, sector enter, rate limiting)
 - [x] DmValidator (extracted: dedup, timestamps, signatures, rate limiting, cooldowns)
 - [x] AllianceManager (extracted: formation, leaving, expiry, self-alliance prevention)
 - [x] ScoreManager (extracted: co-builds, transfers, first-entrant, score computation)
@@ -69,7 +72,7 @@
 #### Security
 - [x] Replay protection (SHA-256 dedup + nonce + timestamp validation)
 - [x] Application-level Ed25519 signature verification
-- [x] Message field validation + pubkey format validation
+- [x] Message field validation + pubkey format validation (all DM types including upgrade:request)
 - [x] Cooldown system for rate-limited players
 - [x] Sender envelope verification (all DM types including upgrade:request)
 - [x] Per-tick invalid request tracking
@@ -84,6 +87,7 @@
 - [x] Sector overcrowding cap (20 players per sector)
 - [x] Long-session memory cleanup (every 50 ticks)
 - [x] Per-tick challenge rotation (anti-specialization exploit prevention)
+- [x] Static imports only (no dynamic imports that could fail at runtime)
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -110,18 +114,19 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 864/864 passing (47 test files)
+- Tests: 1,012/1,012 passing (55 test files)
 - Leyline SDK: built and integrated
-- Commits: 110 on master
-- Source: 22 files, ~7,800 lines
-- Tests: 47 files, ~12,800 lines
+- Commits: ~116 on master
+- Source: 23 files, ~8,000 lines
+- Tests: 55 files, ~14,000 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
 2. Host failover / multi-host model
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
-5. Further refactoring of drift-host.ts (still ~2,020 lines)
+5. Further refactoring of drift-host.ts (1,911 lines — extract tick result handler)
+6. Additional edge case coverage for DriftPlayer autonomous action loop
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -130,4 +135,4 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
-- DmValidator, AllianceManager, and ScoreManager are self-contained, testable modules
+- DmValidator, AllianceManager, ScoreManager, and PlayerManager are self-contained, testable modules

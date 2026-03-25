@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (864 tests)
+- [x] Tests passing (1,012 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -202,6 +202,30 @@
 - [x] 16 explorer/solver unit tests
 - [x] 19 builder decision-making tests
 - [x] 30 world determinism, message, scoring, reputation, constants tests
+
+## Session 10 Improvements
+
+### PlayerManager Extraction
+- [x] PlayerManager: extracted player lifecycle from DriftHost (join, leave, disconnect, sector enter)
+- [x] Rate limiting maps moved to PlayerManager (join cooldown, sector enter cooldown)
+- [x] Player count queries delegated to PlayerManager
+- [x] Cleanup of stale rate-limiting maps delegated to PlayerManager
+- [x] drift-host.ts reduced from 2,023 to 1,911 lines
+
+### Security Fixes
+- [x] Replaced dynamic `await import()` with static import in handleBuildRequest
+- [x] Added `sector` and `builderPubkeyHex` field validation to upgrade:request messages
+- [x] Added pubkey format validation for upgrade:request builderPubkeyHex
+
+### Test Expansion (864 → 1,012, +148 tests across 8 new files)
+- [x] 17 DriftPlayer lifecycle tests (construction, inventory, strategies)
+- [x] 37 host handler tests (build costs, challenges, sectors, crafting, scoring)
+- [x] 22 resource transfer edge case tests (validation, balance caps)
+- [x] 8 persistence error handling tests (corrupted files, roundtrip)
+- [x] 10 tick crafting/event tests (craft queue, progression, production)
+- [x] 30 PlayerManager unit tests (join, leave, disconnect, sector enter, cleanup)
+- [x] 11 game flow integration tests (claim→build→produce, multi-player, decay)
+- [x] 13 world determinism tests (seed, terrain, lazy sectors)
 
 ## How to Run
 
