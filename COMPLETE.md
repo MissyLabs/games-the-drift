@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (1,191 tests)
+- [x] Tests passing (1,439 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -246,6 +246,26 @@
 - [x] 22 player action loop tests (explorer, solver, builder, alliance, exploration)
 - [x] 17 security hardening tests (key sanitization, amount validation, registration)
 - [x] 29 DM handler edge case tests (sector manager, alliances, scoring, build costs)
+
+## Session 12 Improvements
+
+### DmDispatcher Extraction
+- [x] DmDispatcher: extracted all DM routing and handlers from DriftHost
+- [x] Challenge solution, build request, upgrade request, craft request handlers
+- [x] Alliance accept/leave, resource transfer handlers
+- [x] Sector enter, peer disconnect handlers
+- [x] drift-host.ts reduced from 1,593 to 868 lines (-725)
+- [x] DriftHost now purely orchestrates lifecycle and tick loop
+
+### Test Expansion (1,307 → 1,439, +132 tests across 8 new files)
+- [x] 24 DmDispatcher routing tests (validation, pubkey mismatch, dispatch)
+- [x] 16 DmDispatcher handler tests (claim flows, build enqueue, upgrade rollback)
+- [x] 15 host lifecycle/state transition tests (initial state, options, accessors)
+- [x] 20 world boundary tests (grid structure, determinism, lazy generation, radius)
+- [x] 19 explorer strategy tests (spiral nav, terrain awareness, fallback)
+- [x] 14 solver/challenge verification tests (concurrency guard, multi-type)
+- [x] 11 reputation computer tests (determinism, scoring, complex scenarios)
+- [x] 13 builder strategy tests (structure selection, upgrades, crafting)
 
 ## How to Run
 

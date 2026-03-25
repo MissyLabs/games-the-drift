@@ -1,41 +1,33 @@
 # BUILD STATUS
 
-## Session 11 - 2026-03-25
+## Session 12 - 2026-03-25
 
-### Status: TICK RESULT HANDLER EXTRACTION, SECURITY HARDENING, TEST EXPANSION TO 1191
+### Status: DM DISPATCHER EXTRACTION, COMPREHENSIVE TEST EXPANSION TO 1439
 
-### What Changed in Session 11
+### What Changed in Session 12
 
-1. **Extracted TickResultHandler module** (`src/host/tick-result-handler.ts`):
-   - Resource income notifications (DMs to players)
-   - Decay event processing (ledger, spectator, challenge regeneration)
-   - Build/upgrade completion (broadcast, ledger, co-build scoring, spectator)
-   - Craft completion (broadcast, DM, ledger, spectator)
-   - Sector state re-broadcasting for active players
-   - Sector event broadcasting
-   - Alliance expiry processing
-   - Periodic tasks (map overview, leaderboard, state save every 5 ticks)
-   - Long-session cleanup (every 50 ticks)
-   - drift-host.ts reduced from 1,911 to 1,593 lines (-318)
-   - Removed publishMapOverview, publishLeaderboard, cleanupStaleMaps from DriftHost
+1. **Extracted DmDispatcher module** (`src/host/dm-dispatcher.ts`):
+   - All DM dispatch routing moved from DriftHost
+   - Challenge solution handler (claim validation, owner check, ledger write)
+   - Build request handler (ownership, resource cost, enqueue)
+   - Upgrade request handler (with resource rollback on failure)
+   - Craft request handler (recipe validation, refinery check)
+   - Alliance accept/leave handlers (formation, dissolution, ledger)
+   - Resource transfer handler (alliance/sector check, key sanitization, balance caps)
+   - Sector enter handler (rate limiting, discovery tracking, scoring)
+   - Peer disconnect handler (build/craft cancellation, resource refund)
+   - drift-host.ts reduced from 1,593 to 868 lines (-725)
+   - DriftHost now purely orchestrates lifecycle, tick loop, and delegates
 
-2. **Security hardening**:
-   - Removed sector:enter exemption from registered-player check — ALL DM types now require registration
-   - Added resource key sanitization to resource:transfer (allowlist: CRYSTAL, ORE, PLASMA)
-   - Prevents prototype pollution via __proto__, constructor, etc. in transfer payloads
-   - Reordered transfer validation: key+amount check before balance check
-
-3. **Test expansion**: 1,091 → 1,307 tests (+216) across 10 new test files:
-   - tick-result-handler.test.ts: 32 tests (resource DMs, decay, builds, crafts, periodic tasks, cleanup)
-   - player-action-loop.test.ts: 22 tests (explorer spiral, solver guard, builder decisions, alliance logic)
-   - security-hardening.test.ts: 17 tests (key sanitization, amount validation, registration enforcement)
-   - dm-handler-edge.test.ts: 29 tests (sector manager, alliance manager, score manager, build costs)
-   - host-lifecycle.test.ts: 28 tests (construction, periodic boundaries, subsystem configs, lazy gen)
-   - tick-result-error-handling.test.ts: 8 tests (broadcast/ledger/spectator failures, concurrent events)
-   - scoring-edge-cases.test.ts: 12 tests (formula correctness, integration, large values)
-   - constants-validation.test.ts: 35 tests (tags, mechanics, costs, weights, recipes, resource types)
-   - tick-pipeline.test.ts: 9 tests (full tick processor integration, decay, builds, crafts)
-   - message-roundtrip.test.ts: 24 tests (encode/decode, factory functions, validation)
+2. **Test expansion**: 1,307 → 1,439 tests (+132) across 8 new test files:
+   - dm-dispatcher.test.ts: 24 tests (dispatch routing, validation, pubkey mismatch)
+   - dm-dispatcher-handlers.test.ts: 16 tests (claim flows, build enqueue, upgrade rollback, craft, transfer caps)
+   - host-state-transitions.test.ts: 15 tests (lifecycle states, options, accessors)
+   - world-boundaries.test.ts: 20 tests (grid structure, determinism, lazy generation, radius)
+   - explorer-strategy.test.ts: 19 tests (spiral nav, terrain awareness, fallback)
+   - solver-edge-cases.test.ts: 14 tests (concurrency guard, challenge types, verification)
+   - reputation-edge-cases.test.ts: 11 tests (determinism, scoring categories, complex scenarios)
+   - builder-strategy.test.ts: 13 tests (structure selection, upgrades, crafting, resource awareness)
 
 ### Completed Components
 
@@ -43,7 +35,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,307 tests, all passing (~20s)
+- [x] 1,439 tests, all passing (~21s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -54,8 +46,9 @@
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
 - [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
-#### Host Bot (24 source files)
-- [x] DriftHost class (MagicNode composition, full game lifecycle, DM serialisation)
+#### Host Bot (25 source files)
+- [x] DriftHost class (868 lines: lifecycle, tick loop, coordination only)
+- [x] DmDispatcher (extracted: all DM routing and handlers, 714 lines)
 - [x] TickResultHandler (extracted: tick result processing, notifications, spectator events)
 - [x] PlayerManager (extracted: join, leave, disconnect, sector enter, rate limiting)
 - [x] DmValidator (extracted: dedup, timestamps, signatures, rate limiting, cooldowns)
@@ -125,19 +118,19 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,307/1,307 passing (70 test files)
+- Tests: 1,439/1,439 passing (78 test files)
 - Leyline SDK: built and integrated
-- Commits: 140 on master
-- Source: 24 files, ~8,040 lines
-- Tests: 70 files, ~18,700 lines
+- Commits: 149 on master
+- Source: 25 files, ~8,087 lines
+- Tests: 78 files, ~21,021 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
 2. Host failover / multi-host model
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
-5. Further refactoring of drift-host.ts (1,593 lines — potential: extract DM dispatch handler)
-6. Signature enforcement (require signatures when MagicNode API supports it)
+5. Signature enforcement (require signatures when MagicNode API supports it)
+6. Player bot DriftPlayer extraction (862 lines — potential: extract message handlers)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -146,4 +139,4 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
-- DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler are self-contained, testable modules
+- DmDispatcher, DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler are self-contained, testable modules

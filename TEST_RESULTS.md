@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 1,191
-- **Passing**: 1,191
+- **Total Tests**: 1,439
+- **Passing**: 1,439
 - **Failing**: 0
-- **Test Files**: 64
-- **Duration**: ~20 seconds
-- **Last Run**: Session 11
+- **Test Files**: 78
+- **Duration**: ~21 seconds
+- **Last Run**: Session 12
 
 ## Test Files
 
@@ -77,6 +77,20 @@
 | player-action-loop.test.ts | 22 | Explorer spiral, solver guard, builder decisions, alliance logic |
 | security-hardening.test.ts | 17 | Key sanitization, amount validation, registration enforcement |
 | dm-handler-edge.test.ts | 29 | Sector manager, alliance manager, score manager, build costs |
+| host-lifecycle.test.ts | 28 | Construction, periodic boundaries, subsystem configs, lazy gen |
+| tick-result-error-handling.test.ts | 8 | Broadcast/ledger/spectator failures, concurrent events |
+| scoring-edge-cases.test.ts | 12 | Formula correctness, integration, large values |
+| constants-validation.test.ts | 35 | Tags, mechanics, costs, weights, recipes, resource types |
+| tick-pipeline.test.ts | 9 | Full tick processor integration, decay, builds, crafts |
+| message-roundtrip.test.ts | 24 | Encode/decode, factory functions, validation |
+| dm-dispatcher.test.ts | 24 | DmDispatcher routing, validation, pubkey mismatch |
+| dm-dispatcher-handlers.test.ts | 16 | Claim flows, build enqueue, upgrade rollback, transfer caps |
+| host-state-transitions.test.ts | 15 | Lifecycle states, options, accessors, deterministic seeds |
+| world-boundaries.test.ts | 20 | Grid structure, determinism, lazy generation, radius bounds |
+| explorer-strategy.test.ts | 19 | Spiral navigation, terrain awareness, fallback sectors |
+| solver-edge-cases.test.ts | 14 | Concurrency guard, challenge types, verification |
+| reputation-edge-cases.test.ts | 11 | Determinism, scoring categories, complex scenarios |
+| builder-strategy.test.ts | 13 | Structure selection, upgrades, crafting, resource awareness |
 
 ## Test Categories
 
@@ -149,6 +163,13 @@
 - Security: resource key sanitization, prototype pollution prevention
 - Security: transfer amount validation, registration enforcement
 - DM handler: sector manager, alliance manager, score manager edge cases
+- DmDispatcher: routing, pubkey mismatch detection, handler-level paths
+- Host lifecycle state transitions, constructor options, accessors
+- World boundary conditions: grid structure, lazy gen, radius enforcement
+- Explorer strategy: spiral navigation, terrain sorting, fallback
+- Solver: concurrency guard, challenge type verification
+- Reputation: deterministic computation, multi-player scenarios
+- Builder: structure selection, upgrade/craft decisions
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors
