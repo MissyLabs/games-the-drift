@@ -37,6 +37,11 @@
   const eventLog = document.getElementById('event-log');
   const playersList = document.getElementById('players-list');
   const alliancesList = document.getElementById('alliances-list');
+  const colorLegend = document.getElementById('color-legend');
+  const eventFilters = document.getElementById('event-filters');
+
+  /** Currently active event filter category. */
+  var activeFilter = 'all';
 
   // -----------------------------------------------------------------------
   // WebSocket connection
@@ -152,6 +157,9 @@
         break;
       case 'sector:discovered':
         applySectorDiscovered(event);
+        break;
+      case 'teleport:used':
+        // No state change needed, just log
         break;
     }
     updateStatusBar();
@@ -347,17 +355,27 @@
     sector.nodes.forEach(function (node) {
       var cls = 'node-dot';
       var style = '';
+      var tooltip = node.nodeId + ' [' + node.resource + ']';
 
       if (node.owner) {
         cls += ' claimed';
         style = 'background-color: ' + getBotColor(node.owner) + ';';
+        tooltip += ' - Owner: ' + shortKey(node.owner);
+      } else {
+        tooltip += ' - Unclaimed';
       }
       if (node.structures && node.structures.length > 0) {
         cls += ' has-structure';
         style += 'border-color: ' + getBotColor(node.owner) + ';';
+        var structs = node.structures.map(function (s) {
+          var label = s.type;
+          if (s.level > 1) label += ' L' + s.level;
+          return label;
+        });
+        tooltip += ' | ' + structs.join(', ');
       }
 
-      html += '<div class="' + cls + '" style="' + style + '" title="' + node.nodeId + '"></div>';
+      html += '<div class="' + cls + '" style="' + style + '" title="' + tooltip + '"></div>';
     });
 
     html += '</div>';
@@ -506,10 +524,17 @@
     var type = event.event || 'unknown';
     var typeClass = eventTypeClass(type);
     var desc = formatEventDescription(event);
+    var category = eventFilterCategory(type);
 
+    entry.dataset.category = category;
     entry.innerHTML = '<span class="event-tick">[' + tick + ']</span>' +
       '<span class="event-type ' + typeClass + '">' + type + '</span> ' +
       '<span>' + desc + '</span>';
+
+    // Respect active filter
+    if (activeFilter !== 'all' && category !== activeFilter) {
+      entry.style.display = 'none';
+    }
 
     // Prepend (newest on top).
     eventLog.insertBefore(entry, eventLog.firstChild);
@@ -530,6 +555,7 @@
     if (type.includes('transfer')) return 'event-type-transfer';
     if (type.includes('craft')) return 'event-type-craft';
     if (type.includes('upgrade')) return 'event-type-upgrade';
+    if (type.includes('teleport')) return 'event-type-teleport';
     if (type.includes('sector') || type.includes('discover')) return 'event-type-sector';
     return '';
   }
@@ -566,6 +592,8 @@
         return 'Game started (grid: ' + e.gridSize + ', tick: ' + e.tickInterval + 'ms)';
       case 'game:stopped':
         return 'Game stopped after ' + e.tick + ' ticks';
+      case 'teleport:used':
+        return shortKey(e.playerPubkey) + ' teleported (' + e.fromSector.x + ',' + e.fromSector.y + ') → (' + e.toSector.x + ',' + e.toSector.y + ')';
       case 'leaderboard:update':
         return e.leaderboard ? e.leaderboard.length + ' bots ranked' : '';
       case 'map:overview':
@@ -621,9 +649,64 @@
   }
 
   // -----------------------------------------------------------------------
+  // Color legend
+  // -----------------------------------------------------------------------
+
+  function renderColorLegend() {
+    colorLegend.innerHTML =
+      '<span class="legend-item"><span class="legend-dot" style="background:var(--crystal-color)"></span>Crystal</span>' +
+      '<span class="legend-item"><span class="legend-dot" style="background:var(--ore-color)"></span>Ore</span>' +
+      '<span class="legend-item"><span class="legend-dot" style="background:var(--plasma-color)"></span>Plasma</span>';
+  }
+
+  // -----------------------------------------------------------------------
+  // Event filtering
+  // -----------------------------------------------------------------------
+
+  /** Map event type strings to filter categories. */
+  function eventFilterCategory(eventType) {
+    if (!eventType) return 'other';
+    if (eventType.includes('claim')) return 'claim';
+    if (eventType.includes('built') || eventType.includes('build') ||
+        eventType.includes('upgrade') || eventType.includes('craft') ||
+        eventType.includes('decay')) return 'build';
+    if (eventType.includes('join') || eventType.includes('left') ||
+        eventType.includes('disconnect') || eventType.includes('reconnect') ||
+        eventType.includes('teleport') || eventType.includes('discover') ||
+        eventType.includes('start') || eventType.includes('stop')) return 'player';
+    if (eventType.includes('alliance') || eventType.includes('transfer')) return 'alliance';
+    return 'other';
+  }
+
+  function applyFilter(filter) {
+    activeFilter = filter;
+    // Update button styling
+    var buttons = eventFilters.querySelectorAll('.filter-btn');
+    buttons.forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.filter === filter);
+    });
+    // Show/hide existing entries
+    var entries = eventLog.querySelectorAll('.event-entry');
+    entries.forEach(function (entry) {
+      var cat = entry.dataset.category || 'other';
+      entry.style.display = (filter === 'all' || cat === filter) ? '' : 'none';
+    });
+  }
+
+  if (eventFilters) {
+    eventFilters.addEventListener('click', function (evt) {
+      var btn = evt.target.closest('.filter-btn');
+      if (btn && btn.dataset.filter) {
+        applyFilter(btn.dataset.filter);
+      }
+    });
+  }
+
+  // -----------------------------------------------------------------------
   // Init
   // -----------------------------------------------------------------------
 
+  renderColorLegend();
   connect();
 
 })();

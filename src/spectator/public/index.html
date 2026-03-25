@@ -14,6 +14,7 @@
       <span id="game-state">Lobby</span>
       <span id="tick-display">Tick: 0</span>
       <span id="player-count">Players: 0</span>
+      <span id="color-legend" title="Resource colors"></span>
     </div>
   </header>
 
@@ -29,12 +30,12 @@
         <table id="leaderboard-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Bot</th>
-              <th>Score</th>
-              <th>Terr</th>
-              <th>Expl</th>
-              <th>Coop</th>
+              <th title="Rank">#</th>
+              <th title="Bot identifier">Bot</th>
+              <th title="Overall weighted score (40% Territory + 30% Exploration + 30% Cooperation)">Score</th>
+              <th title="Territory score: +1/node, +3/structure, +5/max-level">Terr</th>
+              <th title="Exploration score: +2 first sector, +1/unique sector">Expl</th>
+              <th title="Cooperation score: +5 alliance, +2 co-build, +1 transfer">Coop</th>
             </tr>
           </thead>
           <tbody id="leaderboard-body"></tbody>
@@ -60,6 +61,13 @@
 
       <section id="event-panel">
         <h2>Event Log</h2>
+        <div id="event-filters">
+          <button class="filter-btn active" data-filter="all" title="Show all events">All</button>
+          <button class="filter-btn" data-filter="claim" title="Claims only">Claims</button>
+          <button class="filter-btn" data-filter="build" title="Builds &amp; upgrades">Builds</button>
+          <button class="filter-btn" data-filter="player" title="Joins, leaves, teleports">Players</button>
+          <button class="filter-btn" data-filter="alliance" title="Alliances &amp; transfers">Social</button>
+        </div>
         <div id="event-log"></div>
       </section>
     </aside>
