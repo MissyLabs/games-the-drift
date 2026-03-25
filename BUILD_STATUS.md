@@ -1,33 +1,37 @@
 # BUILD STATUS
 
-## Session 2 - 2026-03-25
+## Session 3 - 2026-03-25
 
-### Status: HARDENED & EXPANDED
+### Status: SECURITY HARDENED & TESTED
 
-### What Changed in Session 2
+### What Changed in Session 3
 
-1. **Bug fixes** (5):
-   - Build complete events now use actual structure type (was hardcoded to 'extractor')
-   - Session summary correctly counts player alliances for scoring
-   - Map overview reports actual alliance count (was hardcoded 0)
-   - Incomplete builds no longer destroyed by decay (logic bug)
-   - Cooperation scoring now computes from alliances/co-builds/transfers (was hardcoded 0)
+1. **Security hardening** (6 features):
+   - Replay protection: SHA-256 dedup cache with 2-minute expiry + 10K entry cap
+   - Nonce in all signed messages: 16-byte random hex via `generateNonce()`
+   - Application-level Ed25519 signature verification on host for all signed DM types
+   - Message timestamp validation: reject >2min stale or >30s future messages
+   - Message field validation: `validateMessage()` checks required fields per type
+   - Cooldown system: 30s cooldown after 10+ invalid requests per tick
 
-2. **New features** (8):
-   - Wall structure type (CRYSTAL 8 + ORE 5, 2-tick build, 50% decay resistance)
-   - Host crash recovery via state persistence (JSON snapshots every 5 ticks)
-   - Autonomous alliance negotiation in player bot (propose, accept, track)
-   - Spectator leaderboard with scored rankings (published every 5 ticks)
-   - Sector events published to spectator feed
-   - Structure level upgrades (max level 3, scaled costs, scaled production)
-   - Alliance leave/dissolve mechanics with ledger recording
-   - Player bot upgrade strategy (autonomous upgrade decisions)
+2. **Scoring accuracy** (3 fixes):
+   - Co-builds tracked per player and fed into scoring
+   - Resource transfers tracked per player and fed into scoring
+   - Max-level structures counted for bonus territory points
 
-3. **Test expansion**: 264 → 311 tests (+47)
-   - 22 edge case tests (wall, decay, simultaneous claims, repair, sector events)
-   - 14 resource transfer + scoring tests
-   - 10 upgrade tests (cost, max level, completion, level-scaled production)
-   - 1 updated scoring test for cooperation formula
+3. **Spectator enrichment** (5 new events):
+   - `game:started` lifecycle event on lobby→active transition
+   - `game:stopped` lifecycle event with player/claim counts
+   - `player:reconnected` event with nodes still owned
+   - `resource:transferred` event for live transfer tracking
+   - `upgrade:completed` event (distinct from build:complete)
+
+4. **Test expansion**: 311 → 422 tests (+111)
+   - 51 security tests (signatures, replay, timestamps, nonces, validation, cooldown)
+   - 31 game logic edge case tests (concurrent builds, overflow, multi-player)
+   - 15 spectator event tests (all 16 event types with mock MagicNode)
+   - 11 state persistence roundtrip tests
+   - 3 cooldown system tests
 
 ### Completed Components
 
@@ -35,21 +39,21 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 311 tests, all passing (~1.3s)
+- [x] 422 tests, all passing (~1.5s)
 
 #### Shared Modules
 - [x] Types (55+ exports: game types, alliance types, sector events, upgrades)
-- [x] Constants (38+ exports: game mechanics, costs, tags, scoring, upgrade params)
-- [x] Message helpers with Ed25519 signing and canonical JSON
-- [x] Scoring system (territory, exploration, cooperation — all active)
+- [x] Constants (40+ exports: game mechanics, costs, tags, scoring, security)
+- [x] Message helpers with Ed25519 signing, canonical JSON, nonce, validation
+- [x] Scoring system (territory, exploration, cooperation — all active with real data)
 
-#### Host Bot (19 source files)
+#### Host Bot (17 source files)
 - [x] DriftHost class (MagicNode composition, full game lifecycle)
 - [x] World generator (deterministic from seed, terrain-based resources)
 - [x] Challenge generator (SHA-256 hash preimage, dynamic difficulty)
 - [x] Sector manager (4 structure types, upgrades, dynamic build costs)
 - [x] Tick processor (level-scaled production, wall resistance, sector events)
-- [x] Spectator publisher (territory, structures, alliances, leaderboard, sector events)
+- [x] Spectator publisher (16 event types: territory, structures, alliances, leaderboard, lifecycle)
 - [x] State persistence (JSON snapshots for crash recovery)
 
 #### Player Bot
@@ -59,6 +63,14 @@
 - [x] Builder (multi-structure + upgrade strategy)
 - [x] Alliance negotiation (auto-propose to nearby, auto-accept proposals)
 - [x] Upgrade requests (autonomous structure level upgrades)
+
+#### Security (Session 3)
+- [x] Replay protection (SHA-256 dedup + nonce + timestamp validation)
+- [x] Application-level Ed25519 signature verification
+- [x] Message field validation
+- [x] Cooldown system for rate-limited players
+- [x] Sender envelope verification
+- [x] Per-tick invalid request tracking
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -77,10 +89,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 311/311 passing (14 test files)
+- Tests: 422/422 passing (18 test files)
 - Leyline SDK: built and integrated
-- Commits: 27 on master
-- Source: 19 files, ~9,400 lines (src + test)
+- Commits: 36 on master
+- Source: 17 files, ~5,500 lines
+- Tests: 18 files, ~5,900 lines
 
 ### Remaining Work for Future Sessions
 1. Infinite world (beyond 3x3 grid)
@@ -89,9 +102,10 @@
 4. Additional challenge types beyond hash preimage
 5. Performance profiling under load
 6. End-to-end network integration test (multi-process)
+7. Host failover / multi-host model
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
 - Leyline SDK in ./leyline/ (already built)
-- 27 commits on master branch
+- 36 commits on master branch
 - State persistence snapshots saved to data directory

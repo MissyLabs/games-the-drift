@@ -28,10 +28,11 @@
 ## Message Flow
 
 ### Join Sequence
-1. Player -> broadcast on `game:drift`: `player:join`
+1. Player -> broadcast on `game:drift`: `player:join` (signed with nonce)
 2. Host receives via tag handler
 3. Host -> `allowAgent(playerPubkey)` for trust
 4. Host -> broadcast on `game:drift`: `world:init` (re-broadcast)
+5. Host -> spectator: `player:joined`
 
 ### Exploration Sequence
 1. Player -> DM to host: `sector:enter`
@@ -40,17 +41,20 @@
 
 ### Challenge Solution Sequence
 1. Player solves challenge locally (SHA-256 brute force)
-2. Player -> encrypted DM to host: `challenge:solution`
-3. Host verifies solution
-4. Host -> broadcast on sector tag: `node:claimed`
-5. Host -> ledger entry: `drift:claim`
+2. Player -> encrypted DM to host: `challenge:solution` (signed with nonce)
+3. Host verifies: dedup check → timestamp check → signature check → field validation
+4. Host verifies solution computationally
+5. Host -> broadcast on sector tag: `node:claimed`
+6. Host -> ledger entry: `drift:claim`
+7. Host -> spectator: `territory:claimed`
 
 ### Build Sequence
-1. Player -> encrypted DM to host: `build:request`
-2. Host validates (ownership, resources, limits)
+1. Player -> encrypted DM to host: `build:request` (signed with nonce)
+2. Host validates (dedup, timestamp, signature, ownership, resources, limits)
 3. Host deducts resources, starts build timer
-4. After EXTRACTOR_BUILD_TICKS: Host -> broadcast: `build:complete`
+4. After BUILD_TICKS: Host -> broadcast: `build:complete`
 5. Host -> ledger entry: `drift:build`
+6. Host -> spectator: `structure:built` or `upgrade:completed`
 
 ### Alliance Sequence
 1. Player A -> encrypted DM to Player B: `alliance:propose`
@@ -58,13 +62,14 @@
 3. Host validates both players, creates Alliance record
 4. Host -> ledger entry: `drift:alliance`
 5. Host -> broadcast on `game:drift`: `alliance:formed`
-6. Both players track ally status from broadcast
+6. Host -> spectator: `alliance:formed`
 
 ### Resource Transfer Sequence
 1. Player A -> encrypted DM to host: `resource:transfer`
 2. Host validates alliance/same-sector + sufficient balance
 3. Host deducts from sender, adds to recipient
 4. Host -> ledger entry: `drift:transfer`
+5. Host -> spectator: `resource:transferred`
 
 ### Tick Sequence
 1. Host processes tick (resources, decay, builds, sector events)
@@ -73,13 +78,23 @@
 4. Host -> spectator events (map:overview + leaderboard every 5 ticks)
 5. Host -> state persistence snapshot every 5 ticks
 
+### Security Pipeline (per DM)
+1. Dedup check (SHA-256 of payload bytes)
+2. Cooldown check (30s block after 10+ invalid requests)
+3. Timestamp validation (≤2min old, ≤30s future)
+4. Ed25519 signature verification (for signed types)
+5. Message field validation (required fields per type)
+6. Sender registration check (player must be joined)
+7. Envelope pubkey → payload pubkey match
+8. Game logic validation (ownership, resources, etc.)
+
 ## Tag Structure
 
 | Tag | Direction | Purpose |
 |-----|-----------|---------|
 | `game:drift` | Bidirectional | Host announcements, player joins |
 | `game:drift/sector:{x},{y}` | Host -> Players | Sector state, claims, builds |
-| `game:drift/spectate` | Host -> Spectators | Map overview, events |
+| `game:drift/spectate` | Host -> Spectators | 16 event types |
 
 ## Service Discovery
 
@@ -97,16 +112,18 @@
 | State | Handling |
 |-------|----------|
 | Player disconnect | Structures begin decay timer |
-| Player reconnect | Re-join, re-subscribe to sectors, inventory preserved |
+| Player reconnect | Re-join, re-subscribe to sectors, inventory preserved, spectator notified |
 | Host crash | State restored from JSON snapshot on restart |
 | Host disconnect | Players lose host; no failover (single host model) |
 | Network partition | Leyline handles with inbox/relay |
 | Peer discovery failure | Fallback to broadcast listening |
+| Rate-limited player | 30s cooldown, all DMs silently rejected |
 
 ## Verified Connectivity Paths
 - Host startup -> seed node connection -> service registration
 - Player startup -> seed node connection -> service discovery -> join
-- Challenge flow: player solve -> encrypted DM -> host verify -> broadcast
+- Challenge flow: player solve -> encrypted DM -> host verify (8-step pipeline) -> broadcast
 - Build flow: player request -> encrypted DM -> host validate -> broadcast
 - Resource flow: host tick -> DM per player -> inventory update
-- Spectator flow: host tick -> spectate tag broadcast
+- Spectator flow: host tick -> spectate tag broadcast (16 event types)
+- Reconnection flow: player re-join -> trust re-grant -> state re-send -> spectator notified

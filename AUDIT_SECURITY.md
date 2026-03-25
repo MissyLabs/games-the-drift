@@ -3,10 +3,11 @@
 ## Implemented Security Measures
 
 ### Ed25519 Signatures
-- **Status**: IMPLEMENTED
+- **Status**: IMPLEMENTED + VERIFIED
 - All game action payloads include `signature` field
 - `signPayload()` uses canonical JSON (sorted keys, no whitespace) for deterministic signing
 - `verifyPayload()` strips the signature field before verification
+- **Host-side verification**: DriftHost verifies application-level signatures on all signed DM types (challenge:solution, build:request, upgrade:request, alliance:accept, alliance:leave, resource:transfer)
 - Leyline's MagicNode transport-layer signatures protect all broadcasts and DMs
 
 ### Encrypted Direct Messages
@@ -36,11 +37,34 @@
 - Solutions submitted via encrypted DM (not public broadcast)
 - Already-claimed nodes reject duplicate solutions
 
+### Replay Protection
+- **Status**: IMPLEMENTED (Session 3)
+- SHA-256 hash of message payload bytes tracked in dedup cache
+- Duplicate messages silently rejected
+- Cache auto-prunes entries older than MESSAGE_MAX_AGE_MS (2 minutes)
+- Cache size capped at DEDUP_CACHE_SIZE (10,000) with overflow pruning
+- All signed messages include unique 16-byte random nonce (via `generateNonce()`)
+- Nonce ensures same logical message produces different payload bytes each time
+
+### Timestamp Validation
+- **Status**: IMPLEMENTED (Session 3)
+- Messages with timestamps older than 2 minutes are rejected
+- Messages with timestamps more than 30 seconds in the future are rejected (allows clock skew)
+- Stale/future messages count toward rate limiting
+
+### Message Validation
+- **Status**: IMPLEMENTED (Session 3)
+- `validateMessage()` checks required fields for each DM message type
+- Missing or invalid fields rejected before processing
+- Validation covers: challenge:solution, build:request, player:join, player:leave, alliance:accept, resource:transfer, upgrade:request
+
 ### Rate Limiting
-- **Status**: IMPLEMENTED
+- **Status**: IMPLEMENTED + ENHANCED (Session 3)
 - Leyline's built-in SpamFilter provides 60 msg/min per sender
 - Application-level invalid request tracking: per-player per-tick counter
-- Warning logged at 10+ invalid requests per tick
+- **Cooldown system**: Players exceeding 10 invalid requests per tick enter 30-second cooldown
+- During cooldown, all DMs from the player are silently rejected
+- Cooldowns auto-expire and are pruned during tick processing
 - Counters reset each tick
 
 ### Sender Verification
@@ -57,20 +81,11 @@
 
 ## Security Concerns
 
-### Medium Priority
-1. **Full application-level signature verification**: Game payloads include a `signature` field but host-side verification using `verifyPayload` is not enforced since players can't access MagicNode's private key. Transport-layer signatures from Leyline's DirectMessageProtocol already authenticate senders. Future: expose signing capability to game layer.
-
-2. **Replay protection**: Game messages include timestamps but explicit nonce-based dedup is not implemented at the application layer. Leyline's SpamFilter handles transport-level dedup.
-
 ### Low Priority
+1. **Host manipulation detection**: While seed is committed to ledger and challenges are deterministic, there's no mechanism for players to verify host behavior in real-time.
+2. **Sybil detection**: No cross-game reputation integration yet.
 3. **Sector overcrowding**: Rate-limited state updates for sectors with >20 bots not yet implemented.
-
-5. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented (MVP is solo-only).
-
-### Low Priority
-6. **Host manipulation detection**: While seed is committed to ledger and challenges are deterministic, there's no mechanism for players to verify host behavior in real-time.
-
-7. **Sybil detection**: No cross-game reputation integration yet.
+4. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented.
 
 ## Threat Model Coverage
 
@@ -78,11 +93,14 @@
 |--------|-----------|--------|
 | Front-running solutions | Encrypted DMs | DONE |
 | Pre-computation | Tick in challenge seed | DONE |
-| Replay attacks | Transport dedup (SpamFilter) | PARTIAL |
+| Replay attacks | Dedup cache + nonce + timestamp validation | DONE |
 | Host manipulation | Seed commitment + deterministic challenges | DONE |
 | Sybil attacks | Leyline identity persistence | PARTIAL |
-| Message spoofing | Ed25519 transport signatures | DONE |
+| Message spoofing | Ed25519 transport + application signatures | DONE |
 | Resource manipulation | Server-authoritative state | DONE |
 | Pubkey impersonation | Envelope sender verification | DONE |
-| Request flooding | Per-tick invalid request counter | DONE |
+| Request flooding | Cooldown system (30s after 10 invalid/tick) | DONE |
 | Alliance abuse | Same-sector/alliance checks for transfers | DONE |
+| Message tampering | Application-level Ed25519 verification | DONE |
+| Stale message injection | Timestamp validation (2min window) | DONE |
+| Malformed messages | Field validation before processing | DONE |

@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (301 tests)
+- [x] Tests passing (422 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -32,7 +32,7 @@
 - [x] Multiple resource types (CRYSTAL, ORE, PLASMA)
 - [x] Multiple structure types (extractor, refinery, beacon, wall)
 - [x] Wall structure for decay resistance (50% reduction)
-- [x] Alliance system (propose, accept, resource transfers, expiry)
+- [x] Alliance system (propose, accept, leave, resource transfers, expiry)
 - [x] Autonomous alliance negotiation in player bot
 - [x] Cooperation scoring (alliances, co-builds, resource transfers)
 - [x] Gradual decay with repair mechanics
@@ -42,8 +42,25 @@
 - [x] Host crash recovery via state persistence
 - [x] Spectator leaderboard with scored rankings
 - [x] Sector events in spectator feed
-- [x] Security hardening (sender verification, rate limiting)
-- [x] Smart player bot strategy (multi-resource building, defensive walls)
+- [x] Structure level upgrades (max level 3, scaled costs and production)
+- [x] Smart player bot strategy (multi-resource building, defensive walls, upgrades)
+
+## Security Hardening (Session 3)
+
+- [x] Replay protection: SHA-256 dedup cache + nonce in signed messages
+- [x] Application-level Ed25519 signature verification on host
+- [x] Message timestamp validation (2-minute window, 30s future tolerance)
+- [x] Message field validation for all DM types
+- [x] Cooldown system: 30s after 10+ invalid requests per tick
+- [x] Dedup cache auto-prune (per tick + overflow)
+
+## Spectator Enrichment (Session 3)
+
+- [x] 16 total spectator event types
+- [x] game:started / game:stopped lifecycle events
+- [x] player:reconnected event
+- [x] resource:transferred event
+- [x] upgrade:completed event
 
 ## How to Run
 
@@ -54,7 +71,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (301 tests, ~1.3s)
+# Run tests (422 tests, ~1.5s)
 npm test
 
 # Start a game host

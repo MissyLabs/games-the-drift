@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 301 passed, 0 failed
-- **Test Files**: 13
-- **Duration**: ~1.3 seconds
-- **Coverage**: All core game logic + alliance + edge cases + resource transfer + scoring
+- **Tests**: 422 passed, 0 failed
+- **Test Files**: 18
+- **Duration**: ~1.5 seconds
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,30 +26,30 @@
 ## Architecture Summary
 
 ```
-src/
+src/ (17 files, ~5,500 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, 1450+ lines)
+    drift-host.ts          -- Main host bot (MagicNode composition, 1650+ lines)
     world-generator.ts     -- Deterministic world gen from SHA-256 seed
     challenge-generator.ts -- Hash preimage challenges with dynamic difficulty
     sector-manager.ts      -- Sector/node state, build queue, 4 structure types
     tick-processor.ts      -- Per-tick: resources, decay, builds, sector events
-    spectator-publisher.ts -- Event + leaderboard publishing to spectate tag
+    spectator-publisher.ts -- 16 event types including game phase events
     state-persistence.ts   -- Crash recovery via JSON snapshots
   player/
     drift-player.ts        -- Autonomous player bot with alliance negotiation
     explorer.ts            -- Sector navigation strategy
     solver.ts              -- Challenge solving (hash preimage)
-    builder.ts             -- Multi-structure build strategy (refinery > beacon > wall > extractor)
+    builder.ts             -- Multi-structure build strategy
   shared/
-    types.ts               -- All TypeScript interfaces (50+ exports incl. alliances)
-    messages.ts            -- Message factories + Ed25519 signing
+    types.ts               -- All TypeScript interfaces (55+ exports)
+    messages.ts            -- Message factories + Ed25519 signing + validation + nonce
     scoring.ts             -- Score calculation with cooperation formula
-    constants.ts           -- Game constants (35+ exports)
+    constants.ts           -- Game constants (40+ exports)
   bin/
     start-host.ts          -- CLI: npx tsx src/bin/start-host.ts
     start-player.ts        -- CLI: npx tsx src/bin/start-player.ts
-test/
-    13 test files, 301 tests
+test/ (18 files, ~5,900 lines)
+    422 tests across 18 test files
 ```
 
 ## Implemented Features
@@ -82,7 +82,7 @@ test/
 - [x] Gradual decay with repair mechanics (20 HP/tick decay, 5 HP/tick repair)
 - [x] Dynamic difficulty scaling based on sector activity
 - [x] Sector events (storms, windfalls, rare nodes)
-- [x] Alliance system (propose, accept, resource transfers, expiry)
+- [x] Alliance system (propose, accept, leave, resource transfers, expiry)
 - [x] Autonomous alliance negotiation in player bot
 - [x] Cooperation scoring (alliances, co-builds, resource transfers)
 - [x] Host crash recovery via state persistence (JSON snapshots every 5 ticks)
@@ -90,8 +90,25 @@ test/
 - [x] Sector events published to spectator feed
 - [x] Player reconnection (state restoration, sector re-broadcast)
 - [x] Player leave (session summary, decay trigger)
-- [x] Security: sender pubkey verification in DM handler
-- [x] Security: per-tick invalid request rate limiting
+- [x] Structure level upgrades (max level 3, scaled costs and production)
+
+### Security Hardening (Session 3)
+- [x] Replay protection: SHA-256 dedup cache with expiry
+- [x] Nonce in all signed messages (16-byte random hex)
+- [x] Application-level Ed25519 signature verification on host
+- [x] Message timestamp validation (reject >2min stale or >30s future)
+- [x] Message field validation for all DM types
+- [x] Cooldown system: 30s cooldown after 10+ invalid requests per tick
+- [x] Sender pubkey verification in DM handler
+- [x] Per-tick invalid request rate limiting
+
+### Spectator Enrichment (Session 3)
+- [x] game:started lifecycle event
+- [x] game:stopped lifecycle event with stats
+- [x] player:reconnected event
+- [x] resource:transferred event
+- [x] upgrade:completed event (distinct from build:complete)
+- [x] 16 total spectator event types
 
 ### Remaining Work
 - [ ] Infinite world (beyond 3x3 grid)
