@@ -35,6 +35,8 @@
   const leaderboardBody = document.getElementById('leaderboard-body');
   const sectorDetails = document.getElementById('sector-details');
   const eventLog = document.getElementById('event-log');
+  const playersList = document.getElementById('players-list');
+  const alliancesList = document.getElementById('alliances-list');
 
   // -----------------------------------------------------------------------
   // WebSocket connection
@@ -95,6 +97,8 @@
         world = msg.world;
         renderGrid();
         renderLeaderboard();
+        renderPlayers();
+        renderAlliances();
         updateStatusBar();
         if (selectedSector) renderSectorDetails(selectedSector);
         break;
@@ -214,11 +218,13 @@
         inventory: {}
       });
     }
+    renderPlayers();
   }
 
   function applyPlayerLeft(e) {
     if (!world) return;
     world.players = world.players.filter(function (p) { return p.pubkeyHex !== e.pubkeyHex; });
+    renderPlayers();
   }
 
   function applyLeaderboardUpdate(e) {
@@ -389,6 +395,56 @@
     });
 
     leaderboardBody.innerHTML = html;
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Players
+  // -----------------------------------------------------------------------
+
+  function renderPlayers() {
+    if (!world || !world.players || world.players.length === 0) {
+      playersList.innerHTML = '<span style="color: var(--text-dim)">No players</span>';
+      return;
+    }
+
+    var html = '';
+    world.players.forEach(function (p) {
+      html += '<div class="player-entry">';
+      html += '<div class="player-color-dot" style="background:' + getBotColor(p.pubkeyHex) + '"></div>';
+      html += '<span class="player-key">' + shortKey(p.pubkeyHex) + '</span>';
+      html += '<div class="player-resources">';
+      var inv = p.inventory || {};
+      html += '<span class="resource-crystal" title="Crystal">' + (inv.CRYSTAL || 0) + '</span>';
+      html += '<span class="resource-ore" title="Ore">' + (inv.ORE || 0) + '</span>';
+      html += '<span class="resource-plasma" title="Plasma">' + (inv.PLASMA || 0) + '</span>';
+      html += '</div>';
+      html += '</div>';
+    });
+
+    playersList.innerHTML = html;
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Alliances
+  // -----------------------------------------------------------------------
+
+  function renderAlliances() {
+    if (!world || !world.alliances || world.alliances.length === 0) {
+      alliancesList.innerHTML = '<span style="color: var(--text-dim)">No alliances</span>';
+      return;
+    }
+
+    var html = '';
+    world.alliances.forEach(function (a) {
+      html += '<div class="alliance-entry">';
+      html += '<span class="alliance-name">' + a.name + '</span>';
+      html += ' <span class="alliance-members">';
+      html += a.members.map(shortKey).join(', ');
+      html += '</span>';
+      html += '</div>';
+    });
+
+    alliancesList.innerHTML = html;
   }
 
   // -----------------------------------------------------------------------

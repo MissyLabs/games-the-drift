@@ -231,6 +231,76 @@ main {
   font-weight: bold;
 }
 
+/* Players list */
+#players-list {
+  font-size: 0.75rem;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.player-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.player-entry:last-child {
+  border-bottom: none;
+}
+
+.player-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.player-key {
+  color: var(--text-secondary);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-resources {
+  display: flex;
+  gap: 6px;
+  font-size: 0.65rem;
+}
+
+.resource-crystal { color: var(--crystal-color); }
+.resource-ore { color: var(--ore-color); }
+.resource-plasma { color: var(--plasma-color); }
+
+/* Alliances list */
+#alliances-list {
+  font-size: 0.75rem;
+  max-height: 80px;
+  overflow-y: auto;
+}
+
+.alliance-entry {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.alliance-entry:last-child {
+  border-bottom: none;
+}
+
+.alliance-name {
+  color: var(--accent-purple);
+  font-weight: bold;
+}
+
+.alliance-members {
+  color: var(--text-dim);
+  font-size: 0.65rem;
+}
+
 /* Sector details */
 #sector-details {
   font-size: 0.8rem;
