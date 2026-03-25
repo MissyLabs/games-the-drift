@@ -270,6 +270,20 @@ export class DriftHost {
     }
 
     this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);
+
+    // Restore craft queue from snapshot (after TickProcessor is created)
+    if (snapshot && snapshot.seed === this.seed && snapshot.craftQueue) {
+      for (const sc of snapshot.craftQueue) {
+        this.tickProcessor.getCraftQueue().set(sc.key, {
+          recipeId: sc.recipeId,
+          nodeId: sc.nodeId,
+          sectorKey: sc.sectorKey,
+          crafterPubkey: sc.crafterPubkey,
+          ticksRemaining: sc.ticksRemaining,
+        });
+      }
+    }
+
     this.spectator = new SpectatorPublisher(this.node);
 
     // Register this host in the service-discovery layer.
@@ -1443,6 +1457,11 @@ export class DriftHost {
             `(${player.nodesOwned.size} nodes, ${player.subscribedSectors.size} sectors)`,
         );
 
+        // Publish disconnect to spectators
+        if (this.spectator) {
+          void this.spectator.playerDisconnected(pubkey, this.currentTick, player.nodesOwned.size);
+        }
+
         // Clear subscribed sectors so decay will kick in after threshold
         // but DON'T remove the player from the map — they can reconnect
         player.subscribedSectors.clear();
@@ -1712,6 +1731,12 @@ export class DriftHost {
         signature: '',
       });
 
+      // Publish to spectator feed
+      await this.spectator.craftCompleted(
+        coords, job.nodeId, recipe.id, recipe.name,
+        job.crafterPubkey, recipe.outputs, this.currentTick,
+      );
+
       console.log(`[DriftHost] Craft complete: ${recipe.name} by ${job.crafterPubkey.slice(0, 16)}...`);
     }
 
@@ -1897,6 +1922,7 @@ export class DriftHost {
       this.players,
       this.alliances,
       this.sectorManager.getBuildQueue(),
+      this.tickProcessor.getCraftQueue(),
     );
   }
 

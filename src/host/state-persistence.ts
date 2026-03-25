@@ -18,6 +18,7 @@ import type {
   Structure,
   Coords,
   SectorEvent,
+  CraftJob,
 } from '../shared/types.js';
 
 /** Serializable snapshot of the full game state. */
@@ -30,6 +31,7 @@ export interface GameSnapshot {
   players: SerializedPlayer[];
   alliances: SerializedAlliance[];
   buildQueue: SerializedBuildEntry[];
+  craftQueue?: SerializedCraftEntry[];
 }
 
 interface SerializedSector {
@@ -70,6 +72,15 @@ interface SerializedBuildEntry {
   resourceCost: ResourceInventory;
 }
 
+interface SerializedCraftEntry {
+  key: string;
+  recipeId: string;
+  nodeId: string;
+  sectorKey: string;
+  crafterPubkey: string;
+  ticksRemaining: number;
+}
+
 const SNAPSHOT_FILE = 'game-state.json';
 
 export class StatePersistence {
@@ -87,6 +98,7 @@ export class StatePersistence {
     players: Map<string, PlayerState>,
     alliances: Map<string, Alliance>,
     buildQueue: Map<string, { nodeId: string; sectorKey: string; structureType: string; builderPubkey: string; ticksRemaining: number; resourceCost: ResourceInventory }>,
+    craftQueue?: Map<string, CraftJob>,
   ): Promise<void> {
     const snapshot: GameSnapshot = {
       version: 1,
@@ -127,6 +139,14 @@ export class StatePersistence {
         ticksRemaining: b.ticksRemaining,
         resourceCost: b.resourceCost,
       })),
+      craftQueue: craftQueue ? [...craftQueue.entries()].map(([key, c]) => ({
+        key,
+        recipeId: c.recipeId,
+        nodeId: c.nodeId,
+        sectorKey: c.sectorKey,
+        crafterPubkey: c.crafterPubkey,
+        ticksRemaining: c.ticksRemaining,
+      })) : [],
     };
 
     try {

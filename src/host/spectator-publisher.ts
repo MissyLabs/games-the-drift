@@ -7,7 +7,7 @@
  */
 
 import type { MagicNode } from 'leyline';
-import type { Coords, StructureType, PlayerScore } from '../shared/types.js';
+import type { Coords, StructureType, PlayerScore, ResourceInventory } from '../shared/types.js';
 import { SPECTATE_TAG } from '../shared/constants.js';
 import { encodePayload } from '../shared/messages.js';
 
@@ -320,6 +320,46 @@ export class SpectatorPublisher {
       recipient,
       resources,
       tick,
+    });
+  }
+
+  /**
+   * Publish a `craft:completed` event when a crafting operation finishes.
+   */
+  async craftCompleted(
+    sector: Coords,
+    nodeId: string,
+    recipeId: string,
+    recipeName: string,
+    craftedBy: string,
+    outputs: ResourceInventory,
+    tick: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'craft:completed',
+      sector,
+      nodeId,
+      recipeId,
+      recipeName,
+      craftedBy,
+      outputs,
+      tick,
+    });
+  }
+
+  /**
+   * Publish a `player:disconnected` event when a player unexpectedly drops.
+   */
+  async playerDisconnected(
+    pubkeyHex: string,
+    tick: number,
+    nodesOwned: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'player:disconnected',
+      pubkeyHex,
+      tick,
+      nodesOwned,
     });
   }
 
