@@ -32,14 +32,22 @@
    - Event filter category mapping with CSS styling
    - Filter state preserved across new events
 
-4. **Test expansion**: 2,025 → 2,097 (+72 tests across 4 new files):
+4. **Test expansion**: 2,025 → 2,117 (+92 tests across 7 new files):
    - teleport-fast-travel.test.ts (25): SectorManager queries/validation, message validation, factories
    - teleport-player-bot.test.ts (8): action engine teleport decisions, DM response handling
    - teleport-dm-handler.test.ts (9): full dispatch flow, cooldown, alliance, validation
    - teleport-edge-cases.test.ts (10): level 2+, signature verification, tampering, edge IDs
    - spectator-ui-polish.test.ts (20): HTML, CSS, JS polish features, SpectatorPublisher.teleportUsed
+   - spectator-zoom-controls.test.ts (15): HTML/CSS/JS zoom controls
+   - teleport-integration.test.ts (5): end-to-end flows, chain teleport, alliance teleport
 
-5. **Bug fixes**:
+5. **Spectator grid zoom controls**:
+   - Zoom in/out buttons (+/−) scale grid from 30% to 200%
+   - Reset button restores 100% zoom
+   - Grid viewport with overflow:auto for scrollable large grids
+   - Zoom percentage display
+
+6. **Bug fixes**:
    - Fixed flaky challenge solution test (forced hash-preimage type for deterministic failure)
 
 6. **Message validation**: Added `teleport:request` field validation (fromSector, fromNodeId, toSector, toNodeId, playerPubkeyHex format)
@@ -229,11 +237,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,097/2,097 passing (123 test files)
+- Tests: 2,117/2,117 passing (125 test files)
 - Leyline SDK: built and integrated
-- Commits: 216 on main
-- Source: 32 files (29 TS + 3 client-side), ~10,000 lines
-- Tests: 120 files, ~34,000 lines
+- Commits: 219 on main
+- Source: 32 files (29 TS + 3 client-side), ~10,200 lines
+- Tests: 122 files, ~35,500 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
