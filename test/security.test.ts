@@ -18,6 +18,8 @@ import {
   createBuildRequest,
   createPlayerJoin,
   createPlayerLeave,
+  generateNonce,
+  validateMessage,
 } from '../src/shared/messages.js';
 import { calculateScore } from '../src/shared/scoring.js';
 import type { ScoreInput } from '../src/shared/scoring.js';
@@ -437,6 +439,128 @@ describe('Wire encoding security', () => {
 // ---------------------------------------------------------------------------
 // DriftHost construction with security features
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Nonce generation
+// ---------------------------------------------------------------------------
+
+describe('Nonce generation', () => {
+  it('generates a 32-character hex string', () => {
+    const nonce = generateNonce();
+    expect(nonce).toHaveLength(32);
+    expect(nonce).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('generates unique nonces', () => {
+    const nonces = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      nonces.add(generateNonce());
+    }
+    expect(nonces.size).toBe(100);
+  });
+
+  it('signed messages include nonce field', async () => {
+    const keypair = await generateKeypair();
+    const pubHex = publicKeyToHex(keypair.publicKey);
+    const join = await createPlayerJoin('peer-123', pubHex, keypair.privateKey);
+    expect(join.nonce).toBeDefined();
+    expect(join.nonce).toHaveLength(32);
+  });
+
+  it('challenge solution includes nonce', async () => {
+    const keypair = await generateKeypair();
+    const pubHex = publicKeyToHex(keypair.publicKey);
+    const sol = await createChallengeSolution(
+      'n-0.0.0', { x: 0, y: 0 }, 'abc', 1, pubHex, keypair.privateKey,
+    );
+    expect(sol.nonce).toBeDefined();
+    expect(sol.nonce).toHaveLength(32);
+  });
+
+  it('build request includes nonce', async () => {
+    const keypair = await generateKeypair();
+    const pubHex = publicKeyToHex(keypair.publicKey);
+    const req = await createBuildRequest(
+      'n-0.0.0', { x: 0, y: 0 }, 'extractor', pubHex, keypair.privateKey,
+    );
+    expect(req.nonce).toBeDefined();
+    expect(req.nonce).toHaveLength(32);
+  });
+
+  it('nonce makes each signed message unique even with same content', async () => {
+    const keypair = await generateKeypair();
+    const pubHex = publicKeyToHex(keypair.publicKey);
+    const join1 = await createPlayerJoin('peer-123', pubHex, keypair.privateKey);
+    const join2 = await createPlayerJoin('peer-123', pubHex, keypair.privateKey);
+    // Nonces should differ
+    expect(join1.nonce).not.toBe(join2.nonce);
+    // Signatures should differ (different nonce = different canonical form)
+    expect(join1.signature).not.toBe(join2.signature);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Message validation
+// ---------------------------------------------------------------------------
+
+describe('validateMessage', () => {
+  it('rejects messages without a type', () => {
+    expect(validateMessage({ data: 'hello' })).toBe('Missing or invalid message type');
+  });
+
+  it('rejects non-string type', () => {
+    expect(validateMessage({ type: 42 })).toBe('Missing or invalid message type');
+  });
+
+  it('accepts unknown message types', () => {
+    expect(validateMessage({ type: 'unknown:type' })).toBeNull();
+  });
+
+  it('validates challenge:solution required fields', () => {
+    expect(validateMessage({ type: 'challenge:solution' })).toBe('Missing nodeId');
+    expect(validateMessage({ type: 'challenge:solution', nodeId: 'n-0' })).toBe('Missing sector');
+    expect(validateMessage({
+      type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
+    })).toBe('Missing solution');
+    expect(validateMessage({
+      type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 }, solution: {},
+    })).toBe('Missing solverPubkeyHex');
+    expect(validateMessage({
+      type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
+      solution: {}, solverPubkeyHex: 'abc',
+    })).toBeNull();
+  });
+
+  it('validates build:request required fields', () => {
+    expect(validateMessage({ type: 'build:request' })).toBe('Missing nodeId');
+    expect(validateMessage({
+      type: 'build:request', nodeId: 'n-0', sector: { x: 0, y: 0 },
+      structure: 'extractor', builderPubkeyHex: 'abc',
+    })).toBeNull();
+  });
+
+  it('validates player:join required fields', () => {
+    expect(validateMessage({ type: 'player:join' })).toBe('Missing playerPeerId');
+    expect(validateMessage({
+      type: 'player:join', playerPeerId: 'p', playerPubkeyHex: 'abc',
+    })).toBeNull();
+  });
+
+  it('validates resource:transfer required fields', () => {
+    expect(validateMessage({ type: 'resource:transfer' })).toBe('Missing senderPubkeyHex');
+    expect(validateMessage({
+      type: 'resource:transfer', senderPubkeyHex: 'a',
+      recipientPubkeyHex: 'b', resources: { CRYSTAL: 5 },
+    })).toBeNull();
+  });
+
+  it('validates upgrade:request required fields', () => {
+    expect(validateMessage({ type: 'upgrade:request' })).toBe('Missing nodeId');
+    expect(validateMessage({
+      type: 'upgrade:request', nodeId: 'n-0', structureIndex: 0,
+    })).toBeNull();
+  });
+});
 
 describe('DriftHost security state', () => {
   it('host starts with empty dedup cache (construction-only)', () => {

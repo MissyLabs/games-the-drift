@@ -223,6 +223,8 @@ export interface PlayerJoinPayload {
   playerPeerId: string;
   playerPubkeyHex: string;
   timestamp: number;
+  /** Unique random nonce for replay protection. */
+  nonce?: string;
   /** Ed25519 signature over canonical JSON of the other fields. */
   signature: string;
 }
@@ -232,6 +234,8 @@ export interface PlayerLeavePayload {
   type: 'player:leave';
   playerPubkeyHex: string;
   timestamp: number;
+  /** Unique random nonce for replay protection. */
+  nonce?: string;
   /** Ed25519 signature over canonical JSON of the other fields. */
   signature: string;
 }
@@ -251,6 +255,8 @@ export interface ChallengeSolutionPayload {
   };
   solverPubkeyHex: string;
   timestamp: number;
+  /** Unique random nonce for replay protection. */
+  nonce?: string;
   /** Ed25519 signature over canonical JSON of the other fields. */
   signature: string;
 }
@@ -274,6 +280,8 @@ export interface BuildRequestPayload {
   structure: StructureType;
   builderPubkeyHex: string;
   timestamp: number;
+  /** Unique random nonce for replay protection. */
+  nonce?: string;
   /** Ed25519 signature over canonical JSON of the other fields. */
   signature: string;
 }

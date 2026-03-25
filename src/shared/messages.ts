@@ -7,6 +7,7 @@
  */
 
 import { sign, verify } from 'leyline';
+import { randomBytes } from 'crypto';
 import type {
   WorldInitPayload,
   SectorStatePayload,
@@ -50,6 +51,18 @@ export function canonicalize(obj: unknown): string {
     (k) => `${JSON.stringify(k)}:${canonicalize(record[k])}`,
   );
   return `{${entries.join(',')}}`;
+}
+
+// ---------------------------------------------------------------------------
+// Nonce generation
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate a random 16-byte hex nonce for replay protection.
+ * Each signed message should include a unique nonce to prevent replays.
+ */
+export function generateNonce(): string {
+  return randomBytes(16).toString('hex');
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +298,7 @@ export async function createPlayerJoin(
     playerPeerId,
     playerPubkeyHex,
     timestamp: Date.now(),
+    nonce: generateNonce(),
   };
   const signature = await signPayload(
     payload as Record<string, unknown>,
@@ -309,6 +323,7 @@ export async function createPlayerLeave(
     type: 'player:leave',
     playerPubkeyHex,
     timestamp: Date.now(),
+    nonce: generateNonce(),
   };
   const signature = await signPayload(
     payload as Record<string, unknown>,
@@ -346,6 +361,7 @@ export async function createChallengeSolution(
     solution: { preimage, nonce },
     solverPubkeyHex,
     timestamp: Date.now(),
+    nonce: generateNonce(),
   };
   const signature = await signPayload(
     payload as Record<string, unknown>,
@@ -379,12 +395,70 @@ export async function createBuildRequest(
     structure,
     builderPubkeyHex,
     timestamp: Date.now(),
+    nonce: generateNonce(),
   };
   const signature = await signPayload(
     payload as Record<string, unknown>,
     privateKey,
   );
   return { ...payload, signature };
+}
+
+// ---------------------------------------------------------------------------
+// Message validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Validate that a message payload has the required fields for its type.
+ * Returns null if valid, or an error string describing the issue.
+ */
+export function validateMessage(payload: Record<string, unknown>): string | null {
+  if (!payload.type || typeof payload.type !== 'string') {
+    return 'Missing or invalid message type';
+  }
+
+  switch (payload.type) {
+    case 'challenge:solution':
+      if (!payload.nodeId) return 'Missing nodeId';
+      if (!payload.sector) return 'Missing sector';
+      if (!payload.solution) return 'Missing solution';
+      if (!payload.solverPubkeyHex) return 'Missing solverPubkeyHex';
+      break;
+
+    case 'build:request':
+      if (!payload.nodeId) return 'Missing nodeId';
+      if (!payload.sector) return 'Missing sector';
+      if (!payload.structure) return 'Missing structure';
+      if (!payload.builderPubkeyHex) return 'Missing builderPubkeyHex';
+      break;
+
+    case 'player:join':
+      if (!payload.playerPeerId) return 'Missing playerPeerId';
+      if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      break;
+
+    case 'player:leave':
+      if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      break;
+
+    case 'alliance:accept':
+      if (!payload.proposerPubkeyHex) return 'Missing proposerPubkeyHex';
+      if (!payload.accepterPubkeyHex) return 'Missing accepterPubkeyHex';
+      break;
+
+    case 'resource:transfer':
+      if (!payload.senderPubkeyHex) return 'Missing senderPubkeyHex';
+      if (!payload.recipientPubkeyHex) return 'Missing recipientPubkeyHex';
+      if (!payload.resources) return 'Missing resources';
+      break;
+
+    case 'upgrade:request':
+      if (!payload.nodeId) return 'Missing nodeId';
+      if (payload.structureIndex === undefined) return 'Missing structureIndex';
+      break;
+  }
+
+  return null;
 }
 
 // Re-export SectorStatePayload type so callers can build sector broadcasts

@@ -60,6 +60,7 @@ import {
   createResourceProduced,
   createTickUpdate,
   verifyPayload,
+  validateMessage,
 } from '../shared/messages.js';
 import { generateWorld, generateSeed, generateChallenge } from './world-generator.js';
 import { verifySolution } from './challenge-generator.js';
@@ -623,6 +624,14 @@ export class DriftHost {
           this.trackInvalidRequest(senderPubkey);
           return;
         }
+      }
+
+      // Message field validation
+      const validationError = validateMessage(payload as Record<string, unknown>);
+      if (validationError) {
+        console.warn(`[DriftHost] Invalid message from ${senderPubkey.slice(0, 16)}...: ${validationError}`);
+        this.trackInvalidRequest(senderPubkey);
+        return;
       }
 
       // Security: verify sender is a registered player (except for sector:enter
