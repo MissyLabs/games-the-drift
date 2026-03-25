@@ -9,8 +9,15 @@
 // World / grid
 // ---------------------------------------------------------------------------
 
-/** Side length of the square sector grid (3 → 3×3 = 9 sectors). */
+/** Side length of the initial square sector grid (3 → 3×3 = 9 sectors). */
 export const GRID_SIZE = 3;
+
+/**
+ * Maximum coordinate magnitude for sector exploration.
+ * Sectors can be generated on-demand up to ±MAX_EXPLORE_RADIUS from the origin.
+ * Set to 0 to disable (infinite world, bounded only by integer range).
+ */
+export const MAX_EXPLORE_RADIUS = 50;
 
 /** Number of claimable nodes in each sector. */
 export const NODES_PER_SECTOR = 4;
@@ -100,6 +107,9 @@ export const UPGRADE_TICKS = 2;
 export const INITIAL_CRYSTAL = 0;
 export const INITIAL_ORE = 0;
 export const INITIAL_PLASMA = 0;
+
+/** Maximum resource balance per type. Excess production is discarded. */
+export const MAX_RESOURCE_BALANCE = 10_000;
 
 /** Terrain-to-resource mapping for procedural generation. */
 export const TERRAIN_RESOURCES: Record<string, string[]> = {

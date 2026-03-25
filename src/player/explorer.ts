@@ -1,5 +1,5 @@
 import type { Coords } from '../shared/types.js';
-import { GRID_SIZE } from '../shared/constants.js';
+import { GRID_SIZE, MAX_EXPLORE_RADIUS } from '../shared/constants.js';
 
 export class Explorer {
   private visited: Set<string> = new Set();
@@ -33,24 +33,47 @@ export class Explorer {
       }
     }
 
-    // All adjacent visited - find any unvisited sector in the grid
-    const half = Math.floor(GRID_SIZE / 2);
-    for (let x = -half; x <= half; x++) {
-      for (let y = -half; y <= half; y++) {
-        const key = `${x},${y}`;
+    // All adjacent visited - spiral outward looking for unvisited sectors
+    // Start from the initial grid, then expand outward in rings
+    const maxRadius = MAX_EXPLORE_RADIUS > 0 ? MAX_EXPLORE_RADIUS : 50;
+    const currentRadius = this.currentSector
+      ? Math.max(Math.abs(this.currentSector.x), Math.abs(this.currentSector.y))
+      : 0;
+
+    // Search in expanding rings from current position
+    for (let r = 1; r <= maxRadius; r++) {
+      const ring = this.getRing(r);
+      for (const coords of ring) {
+        const key = `${coords.x},${coords.y}`;
         if (!this.visited.has(key)) {
-          return { x, y };
+          return coords;
         }
       }
     }
 
-    // All sectors visited - cycle back through them, starting with the one
-    // we've been away from longest (just return first adjacent for simplicity)
+    // All reachable sectors visited - cycle back through adjacent ones
     if (adjacentSectors.length > 0) {
       return adjacentSectors[Math.floor(Math.random() * adjacentSectors.length)];
     }
 
     return null;
+  }
+
+  /**
+   * Get all coordinates forming a ring at distance `r` from the origin.
+   * Returns coordinates in a deterministic order for consistent exploration.
+   */
+  private getRing(r: number): Coords[] {
+    const coords: Coords[] = [];
+    // Top edge: (-r,r) to (r,r)
+    for (let x = -r; x <= r; x++) coords.push({ x, y: r });
+    // Bottom edge: (-r,-r) to (r,-r)
+    for (let x = -r; x <= r; x++) coords.push({ x, y: -r });
+    // Left edge: (-r,-r+1) to (-r,r-1)
+    for (let y = -r + 1; y < r; y++) coords.push({ x: -r, y });
+    // Right edge: (r,-r+1) to (r,r-1)
+    for (let y = -r + 1; y < r; y++) coords.push({ x: r, y });
+    return coords;
   }
 
   // Get total sectors explored

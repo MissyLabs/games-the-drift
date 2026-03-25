@@ -240,7 +240,7 @@ export class DriftHost {
           activeEvent: ss.activeEvent,
         });
       }
-      this.sectorManager = new SectorManager(sectors);
+      this.sectorManager = new SectorManager(sectors, this.seed);
 
       // Restore players
       for (const sp of snapshot.players) {
@@ -264,9 +264,9 @@ export class DriftHost {
         });
       }
     } else {
-      // Fresh start: generate the world from the seed.
+      // Fresh start: generate the initial world grid from the seed.
       const sectors = generateWorld(this.seed);
-      this.sectorManager = new SectorManager(sectors);
+      this.sectorManager = new SectorManager(sectors, this.seed);
     }
 
     this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);
@@ -1386,6 +1386,13 @@ export class DriftHost {
   private handleSectorEnter(sector: Coords, playerPubkey: string): void {
     const player = this.players.get(playerPubkey);
     if (!player) return;
+
+    // Verify the sector is within explorable bounds
+    const sectorState = this.sectorManager.getSector(sector);
+    if (!sectorState) {
+      console.warn(`[DriftHost] Sector ${sector.x},${sector.y} out of bounds`);
+      return;
+    }
 
     const key = `${sector.x},${sector.y}`;
     player.subscribedSectors.add(key);

@@ -8,7 +8,7 @@
  */
 
 import { generateWorld, generateSeed, generateChallenge } from '../src/host/world-generator.js';
-import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE } from '../src/shared/constants.js';
+import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE, MAX_EXPLORE_RADIUS } from '../src/shared/constants.js';
 import type { TerrainType } from '../src/shared/types.js';
 
 // ---------------------------------------------------------------------------
@@ -129,36 +129,29 @@ describe('generateWorld', () => {
   });
 
   describe('adjacent sectors', () => {
-    it('all adjacent-sector coords are within the grid bounds', () => {
+    it('all adjacent-sector coords are within the explore radius', () => {
       const world = generateWorld(FIXED_SEED_A);
-      const half = Math.floor(GRID_SIZE / 2);
 
       for (const [key, sector] of world) {
         for (const adj of sector.adjacentSectors) {
           expect(
-            adj.x >= -half && adj.x <= half,
-            `sector "${key}" adj x=${adj.x} out of bounds`
+            Math.abs(adj.x) <= MAX_EXPLORE_RADIUS,
+            `sector "${key}" adj x=${adj.x} out of explore bounds`
           ).toBe(true);
           expect(
-            adj.y >= -half && adj.y <= half,
-            `sector "${key}" adj y=${adj.y} out of bounds`
+            Math.abs(adj.y) <= MAX_EXPLORE_RADIUS,
+            `sector "${key}" adj y=${adj.y} out of explore bounds`
           ).toBe(true);
         }
       }
     });
 
-    it('corner sectors have exactly 2 adjacent sectors', () => {
+    it('all sectors in the initial grid have 4 adjacent sectors (infinite world)', () => {
       const world = generateWorld(FIXED_SEED_A);
-      // (-1,-1) is a corner in a 3x3 grid centred on origin
-      const corner = world.get('-1,-1')!;
-      expect(corner.adjacentSectors.length).toBe(2);
-    });
-
-    it('edge (non-corner) sectors have exactly 3 adjacent sectors', () => {
-      const world = generateWorld(FIXED_SEED_A);
-      // (0,-1) is an edge sector
-      const edge = world.get('0,-1')!;
-      expect(edge.adjacentSectors.length).toBe(3);
+      // In an infinite world, every sector has 4 neighbours (N/S/E/W)
+      for (const [, sector] of world) {
+        expect(sector.adjacentSectors.length).toBe(4);
+      }
     });
 
     it('the centre sector has exactly 4 adjacent sectors', () => {
@@ -167,13 +160,13 @@ describe('generateWorld', () => {
       expect(centre.adjacentSectors.length).toBe(4);
     });
 
-    it('adjacent sector keys map to real sectors in the world', () => {
+    it('adjacent sectors from the initial grid may reference sectors outside the grid', () => {
       const world = generateWorld(FIXED_SEED_A);
-      for (const [, sector] of world) {
-        for (const adj of sector.adjacentSectors) {
-          expect(world.has(`${adj.x},${adj.y}`)).toBe(true);
-        }
-      }
+      const corner = world.get('-1,-1')!;
+      // In infinite world, corner has adjacents that go beyond the initial 3x3
+      const adjKeys = corner.adjacentSectors.map(a => `${a.x},${a.y}`);
+      expect(adjKeys).toContain('-2,-1');
+      expect(adjKeys).toContain('-1,-2');
     });
   });
 

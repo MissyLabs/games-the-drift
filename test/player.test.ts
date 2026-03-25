@@ -91,7 +91,7 @@ describe('Explorer', () => {
       expect(explorer.chooseNextSector(adjacent)).toEqual({ x: 0, y: 1 });
     });
 
-    it('returns any adjacent sector when all adjacent sectors are visited', () => {
+    it('explores outward when all adjacent sectors are visited', () => {
       const explorer = new Explorer();
       // Visit all 9 sectors in the 3x3 grid so none are unvisited
       for (let x = -1; x <= 1; x++) {
@@ -107,14 +107,38 @@ describe('Explorer', () => {
       ];
 
       const result = explorer.chooseNextSector(adjacent);
+      // With infinite world, explorer finds sectors beyond the 3x3 grid
+      expect(result).not.toBeNull();
+      // The result should be outside the visited 3x3 area
+      const resultKey = `${result!.x},${result!.y}`;
+      expect(explorer.getVisited().has(resultKey)).toBe(false);
+    });
+
+    it('returns random adjacent when all reachable sectors are visited', () => {
+      const explorer = new Explorer();
+      // Visit a huge number of sectors so ring search exhausts
+      for (let x = -50; x <= 50; x++) {
+        for (let y = -50; y <= 50; y++) {
+          explorer.markVisited({ x, y });
+        }
+      }
+
+      const adjacent: Coords[] = [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+      ];
+
+      const result = explorer.chooseNextSector(adjacent);
+      // Falls back to random adjacent
       expect(result).not.toBeNull();
       expect(adjacent).toContainEqual(result);
     });
 
-    it('returns null when adjacent list is empty and all sectors visited', () => {
+    it('returns null when adjacent list is empty and all reachable sectors visited', () => {
       const explorer = new Explorer();
-      for (let x = -1; x <= 1; x++) {
-        for (let y = -1; y <= 1; y++) {
+      // Visit all sectors within the explore radius
+      for (let x = -50; x <= 50; x++) {
+        for (let y = -50; y <= 50; y++) {
           explorer.markVisited({ x, y });
         }
       }

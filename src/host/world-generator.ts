@@ -9,7 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import type { SectorState, NodeState, Coords, TerrainType, Challenge, ChallengeType, ResourceType } from '../shared/types.js';
-import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE, TERRAIN_RESOURCES } from '../shared/constants.js';
+import { GRID_SIZE, MAX_EXPLORE_RADIUS, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE, TERRAIN_RESOURCES } from '../shared/constants.js';
 import { generateTypedChallenge } from './challenge-generator.js';
 
 // ---------------------------------------------------------------------------
@@ -153,24 +153,55 @@ function generateNodes(seed: string, coords: Coords, terrain: TerrainType): Node
 // ---------------------------------------------------------------------------
 
 /**
- * Return the coordinates of all cardinal neighbours of a sector that fall
- * within the bounds of the finite grid.
+ * Return the coordinates of all cardinal neighbours of a sector.
+ *
+ * If `MAX_EXPLORE_RADIUS` is non-zero, neighbours that fall outside
+ * the exploration boundary are excluded.  Otherwise the world is infinite
+ * and all four neighbours are always returned.
  *
  * @param coords - The sector whose neighbours are needed.
  * @returns Array of up to four adjacent {@link Coords}.
  */
-function getAdjacentSectors(coords: Coords): Coords[] {
+export function getAdjacentSectors(coords: Coords): Coords[] {
   const adjacent: Coords[] = [];
-  const half = Math.floor(GRID_SIZE / 2);
   const directions: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   for (const [dx, dy] of directions) {
     const nx = coords.x + dx;
     const ny = coords.y + dy;
-    if (nx >= -half && nx <= half && ny >= -half && ny <= half) {
-      adjacent.push({ x: nx, y: ny });
+    if (MAX_EXPLORE_RADIUS > 0 && (Math.abs(nx) > MAX_EXPLORE_RADIUS || Math.abs(ny) > MAX_EXPLORE_RADIUS)) {
+      continue;
     }
+    adjacent.push({ x: nx, y: ny });
   }
   return adjacent;
+}
+
+/**
+ * Check whether a coordinate pair is within the explorable world bounds.
+ */
+export function isInBounds(coords: Coords): boolean {
+  if (MAX_EXPLORE_RADIUS <= 0) return true;
+  return Math.abs(coords.x) <= MAX_EXPLORE_RADIUS && Math.abs(coords.y) <= MAX_EXPLORE_RADIUS;
+}
+
+/**
+ * Generate a single sector on-demand from its coordinates and the world seed.
+ *
+ * This is the building block for the infinite world: sectors are materialised
+ * lazily the first time any player enters them.
+ *
+ * @param seed   - World seed committed to the ledger.
+ * @param coords - Sector grid coordinates.
+ * @returns A fully populated {@link SectorState}.
+ */
+export function generateSector(seed: string, coords: Coords): SectorState {
+  const terrain = generateTerrain(seed, coords);
+  return {
+    coords,
+    nodes: generateNodes(seed, coords, terrain),
+    terrain,
+    adjacentSectors: getAdjacentSectors(coords),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -178,11 +209,11 @@ function getAdjacentSectors(coords: Coords): Coords[] {
 // ---------------------------------------------------------------------------
 
 /**
- * Generate the complete world from a seed.
+ * Generate the initial world from a seed.
  *
- * Iterates every cell of the `GRID_SIZE × GRID_SIZE` grid centred on the
- * origin and produces a fully-populated {@link SectorState} for each one.
- * The resulting map uses `"x,y"` string keys for O(1) lookup.
+ * Materialises the `GRID_SIZE × GRID_SIZE` starting grid centred on the
+ * origin.  Additional sectors beyond this grid are generated on-demand via
+ * {@link generateSector} when players explore outward.
  *
  * @param seed - World seed (hex string, typically 64 characters from SHA-256).
  * @returns Map from sector key (`"x,y"`) to its initial {@link SectorState}.
@@ -195,13 +226,7 @@ export function generateWorld(seed: string): Map<string, SectorState> {
     for (let y = -half; y <= half; y++) {
       const coords: Coords = { x, y };
       const key = `${x},${y}`;
-      const terrain = generateTerrain(seed, coords);
-      sectors.set(key, {
-        coords,
-        nodes: generateNodes(seed, coords, terrain),
-        terrain,
-        adjacentSectors: getAdjacentSectors(coords),
-      });
+      sectors.set(key, generateSector(seed, coords));
     }
   }
 

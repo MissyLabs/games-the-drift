@@ -6,6 +6,7 @@ import {
   WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE, WALL_BUILD_TICKS,
   MAX_STRUCTURE_LEVEL, UPGRADE_COST_MULTIPLIER, UPGRADE_TICKS,
 } from '../shared/constants.js';
+import { generateSector, isInBounds } from './world-generator.js';
 
 /** Get build cost for a structure type. */
 export function getBuildCost(structureType: StructureType): ResourceInventory {
@@ -30,21 +31,61 @@ export function getBuildTicks(structureType: StructureType): number {
 export class SectorManager {
   private sectors: Map<string, SectorState>;
   private buildQueue: Map<string, BuildQueueEntry> = new Map();  // nodeId -> entry
+  private worldSeed: string;
 
-  constructor(sectors: Map<string, SectorState>) {
+  constructor(sectors: Map<string, SectorState>, worldSeed: string = '') {
     this.sectors = sectors;
+    this.worldSeed = worldSeed;
   }
 
+  /**
+   * Get or lazily generate a sector at the given coordinates.
+   * Returns undefined only if the coordinates are out of bounds.
+   */
   getSector(coords: Coords): SectorState | undefined {
-    return this.sectors.get(`${coords.x},${coords.y}`);
+    const key = `${coords.x},${coords.y}`;
+    const existing = this.sectors.get(key);
+    if (existing) return existing;
+
+    // Lazy generation: create the sector on-demand if within bounds
+    if (this.worldSeed && isInBounds(coords)) {
+      const sector = generateSector(this.worldSeed, coords);
+      this.sectors.set(key, sector);
+      return sector;
+    }
+
+    return undefined;
   }
 
   getSectorByKey(key: string): SectorState | undefined {
-    return this.sectors.get(key);
+    const existing = this.sectors.get(key);
+    if (existing) return existing;
+
+    // Parse key and try lazy generation
+    const parts = key.split(',');
+    if (parts.length === 2 && this.worldSeed) {
+      const x = parseInt(parts[0], 10);
+      const y = parseInt(parts[1], 10);
+      if (!isNaN(x) && !isNaN(y)) {
+        return this.getSector({ x, y });
+      }
+    }
+
+    return undefined;
   }
 
   getAllSectors(): Map<string, SectorState> {
     return this.sectors;
+  }
+
+  /** Get the world seed used for on-demand generation. */
+  getWorldSeed(): string {
+    return this.worldSeed;
+  }
+
+  /** Total number of sectors currently materialised. */
+  getMaterialisedCount(): number {
+    return this.sectors.size;
   }
 
   // Find a node across all sectors
