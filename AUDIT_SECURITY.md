@@ -70,9 +70,9 @@
 - Counters reset each tick
 
 ### Sender Verification
-- **Status**: IMPLEMENTED
+- **Status**: IMPLEMENTED + HARDENED (Session 11)
 - DM handler verifies envelope senderPubkeyHex matches claimed pubkey in payload
-- Rejects DMs from unregistered players (except sector:enter for fresh joins)
+- Rejects DMs from unregistered players for ALL message types (sector:enter exemption removed in Session 11)
 - Pubkey mismatches logged and counted toward rate limiting
 - Craft request crafter pubkey verified against envelope sender
 
@@ -102,9 +102,12 @@
 - Prevents rapid automated sector scanning
 
 ### Transfer Validation
-- **Status**: IMPLEMENTED (Session 5)
+- **Status**: IMPLEMENTED + HARDENED (Session 11)
 - Transfer amounts must be positive integers
 - Non-numeric, negative, or fractional amounts rejected
+- Resource keys validated against RESOURCE_TYPES allowlist (CRYSTAL, ORE, PLASMA)
+- Prevents prototype pollution via arbitrary keys (__proto__, constructor, etc.)
+- Key validation runs before amount validation and balance checks
 
 ### World Bounds Checking
 - **Status**: IMPLEMENTED (Session 5)
@@ -204,6 +207,20 @@
 - Replaced with static import for compile-time safety and deterministic module resolution
 - Eliminates potential race condition where dynamic import resolves after state change
 
+### Resource Key Sanitization (Session 11)
+- **Status**: IMPLEMENTED
+- resource:transfer handler validates resource keys against RESOURCE_TYPES allowlist
+- Only CRYSTAL, ORE, PLASMA accepted as valid resource keys
+- Prevents prototype pollution attacks via __proto__, constructor, etc.
+- Prevents injection of arbitrary resource types
+
+### DM Registration Enforcement (Session 11)
+- **Status**: IMPLEMENTED
+- Removed sector:enter exemption from registered-player check
+- ALL DM types now require sender to be a registered player
+- Prevents unauthenticated peers from mutating scoring state or triggering broadcasts
+- Players must complete join flow before any DM interactions
+
 ## Security Concerns
 
 ### Low Priority
@@ -243,3 +260,5 @@
 | Self-alliance scoring exploit | AllianceManager rejects proposer === accepter | DONE |
 | Malformed upgrade requests | Field validation for sector + builderPubkeyHex | DONE |
 | Dynamic import failure | Static import of getBuildCost for compile-time safety | DONE |
+| Prototype pollution | Resource key allowlist on transfers | DONE |
+| Unauthenticated sector:enter | Registration required for all DM types | DONE |

@@ -1,42 +1,35 @@
 # BUILD STATUS
 
-## Session 10 - 2026-03-25
+## Session 11 - 2026-03-25
 
-### Status: PLAYER MANAGER EXTRACTION, SECURITY FIXES, TEST EXPANSION TO 1012
+### Status: TICK RESULT HANDLER EXTRACTION, SECURITY HARDENING, TEST EXPANSION TO 1191
 
-### What Changed in Session 10
+### What Changed in Session 11
 
-1. **Extracted PlayerManager module** (`src/host/player-manager.ts`):
-   - Player join/leave/disconnect lifecycle management
-   - Join rate limiting (10s cooldown per pubkey)
-   - Sector enter validation (rate limit, bounds, overcrowding)
-   - Rate-limiting map cleanup for long sessions
-   - Player count queries (countPlayersInSector, getExploredSectorCount)
-   - drift-host.ts reduced from 2,023 to 1,911 lines
+1. **Extracted TickResultHandler module** (`src/host/tick-result-handler.ts`):
+   - Resource income notifications (DMs to players)
+   - Decay event processing (ledger, spectator, challenge regeneration)
+   - Build/upgrade completion (broadcast, ledger, co-build scoring, spectator)
+   - Craft completion (broadcast, DM, ledger, spectator)
+   - Sector state re-broadcasting for active players
+   - Sector event broadcasting
+   - Alliance expiry processing
+   - Periodic tasks (map overview, leaderboard, state save every 5 ticks)
+   - Long-session cleanup (every 50 ticks)
+   - drift-host.ts reduced from 1,911 to 1,593 lines (-318)
+   - Removed publishMapOverview, publishLeaderboard, cleanupStaleMaps from DriftHost
 
-2. **Security fixes**:
-   - Replaced dynamic `await import('./sector-manager.js')` with static import in handleBuildRequest
-   - Added `sector` and `builderPubkeyHex` field validation to `upgrade:request` messages
-   - Added pubkey format validation for upgrade:request builderPubkeyHex
+2. **Security hardening**:
+   - Removed sector:enter exemption from registered-player check — ALL DM types now require registration
+   - Added resource key sanitization to resource:transfer (allowlist: CRYSTAL, ORE, PLASMA)
+   - Prevents prototype pollution via __proto__, constructor, etc. in transfer payloads
+   - Reordered transfer validation: key+amount check before balance check
 
-3. **Test expansion**: 864 → 1091 tests (+227) across 13 new test files:
-   - drift-player-lifecycle.test.ts: 17 tests (construction, inventory, strategies)
-   - host-handlers.test.ts: 37 tests (build costs, challenges, sectors, crafting, scoring)
-   - resource-transfer-edge.test.ts: 22 tests (validation, balance caps, multi-resource)
-   - persistence-errors.test.ts: 8 tests (corrupted files, roundtrip, deserialize)
-   - tick-crafting-events.test.ts: 10 tests (craft queue, progression, production)
-   - player-manager.test.ts: 30 tests (join, leave, disconnect, sector enter, cleanup)
-   - game-flow.test.ts: 11 tests (claim→build→produce, multi-player, alliances, decay)
-   - world-determinism.test.ts: 13 tests (seed determinism, terrain, lazy sectors)
-   - spectator-edge.test.ts: 18 tests (broadcast failure, all event types)
-   - message-validation-edge.test.ts: 18 tests (encoding/decoding, factory functions, validation)
-   - reputation-edge.test.ts: 11 tests (empty input, territory, cooperation, determinism)
-   - player-manager-stress.test.ts: 8 tests (100 players, overcrowding, cleanup)
-   - validation-coverage.test.ts: 24 tests (all 10 validated message types)
-
-4. **Additional security fixes**:
-   - Added `allianceName` field validation to `alliance:leave` messages
-   - Added `solution.preimage` and `solution.nonce` sub-field validation to `challenge:solution`
+3. **Test expansion**: 1,091 → 1,191 tests (+100) across 4 new test files:
+   - tick-result-handler.test.ts: 32 tests (resource DMs, decay, builds, crafts, periodic tasks, cleanup)
+   - player-action-loop.test.ts: 22 tests (explorer spiral, solver guard, builder decisions, alliance logic)
+   - security-hardening.test.ts: 17 tests (key sanitization, amount validation, registration enforcement)
+   - dm-handler-edge.test.ts: 29 tests (sector manager, alliance manager, score manager, build costs)
 
 ### Completed Components
 
@@ -44,7 +37,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,091 tests, all passing (~19s)
+- [x] 1,191 tests, all passing (~20s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -55,8 +48,9 @@
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
 - [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
-#### Host Bot (23 source files)
+#### Host Bot (24 source files)
 - [x] DriftHost class (MagicNode composition, full game lifecycle, DM serialisation)
+- [x] TickResultHandler (extracted: tick result processing, notifications, spectator events)
 - [x] PlayerManager (extracted: join, leave, disconnect, sector enter, rate limiting)
 - [x] DmValidator (extracted: dedup, timestamps, signatures, rate limiting, cooldowns)
 - [x] AllianceManager (extracted: formation, leaving, expiry, self-alliance prevention)
@@ -89,6 +83,7 @@
 - [x] Alliance limits (3 max per player) + self-alliance prevention
 - [x] Sector enter rate limiting (2s cooldown)
 - [x] Transfer amount validation (positive integers)
+- [x] Transfer resource key sanitization (allowlist prevents prototype pollution)
 - [x] World bounds checking (configurable MAX_EXPLORE_RADIUS)
 - [x] DM serialisation queue (prevents concurrent claim race conditions)
 - [x] Tick overlap guard (prevents concurrent tick processing)
@@ -97,6 +92,7 @@
 - [x] Long-session memory cleanup (every 50 ticks)
 - [x] Per-tick challenge rotation (anti-specialization exploit prevention)
 - [x] Static imports only (no dynamic imports that could fail at runtime)
+- [x] All DM types require registered player (no exemptions)
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -123,19 +119,19 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,091/1,091 passing (60 test files)
+- Tests: 1,191/1,191 passing (64 test files)
 - Leyline SDK: built and integrated
-- Commits: 126 on master
-- Source: 23 files, ~7,940 lines
-- Tests: 60 files, ~16,000 lines
+- Commits: 132 on master
+- Source: 24 files, ~8,040 lines
+- Tests: 64 files, ~17,150 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
 2. Host failover / multi-host model
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
-5. Further refactoring of drift-host.ts (1,911 lines — extract tick result handler)
-6. Additional edge case coverage for DriftPlayer autonomous action loop
+5. Further refactoring of drift-host.ts (1,593 lines — potential: extract DM dispatch handler)
+6. Signature enforcement (require signatures when MagicNode API supports it)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -144,4 +140,4 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
-- DmValidator, AllianceManager, ScoreManager, and PlayerManager are self-contained, testable modules
+- DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler are self-contained, testable modules

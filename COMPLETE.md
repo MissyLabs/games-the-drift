@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (1,091 tests)
+- [x] Tests passing (1,191 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -226,6 +226,26 @@
 - [x] 30 PlayerManager unit tests (join, leave, disconnect, sector enter, cleanup)
 - [x] 11 game flow integration tests (claim→build→produce, multi-player, decay)
 - [x] 13 world determinism tests (seed, terrain, lazy sectors)
+
+## Session 11 Improvements
+
+### TickResultHandler Extraction
+- [x] TickResultHandler: extracted tick-result processing from DriftHost
+- [x] Handles resource notifications, decay events, build/craft completions
+- [x] Handles sector state broadcasts, sector events, alliance expiry
+- [x] Handles periodic tasks (overview, leaderboard, save) and long-session cleanup
+- [x] drift-host.ts reduced from 1,911 to 1,593 lines (-318)
+
+### Security Hardening
+- [x] Removed sector:enter exemption from registered-player check (all DMs require registration)
+- [x] Added resource key sanitization to resource:transfer (allowlist prevents prototype pollution)
+- [x] Validation ordering: key+amount checks before balance sufficiency checks
+
+### Test Expansion (1,091 → 1,191, +100 tests across 4 new files)
+- [x] 32 TickResultHandler unit tests (notifications, decay, builds, crafts, periodic tasks)
+- [x] 22 player action loop tests (explorer, solver, builder, alliance, exploration)
+- [x] 17 security hardening tests (key sanitization, amount validation, registration)
+- [x] 29 DM handler edge case tests (sector manager, alliances, scoring, build costs)
 
 ## How to Run
 

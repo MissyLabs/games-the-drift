@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 1,012
-- **Passing**: 1,012
+- **Total Tests**: 1,191
+- **Passing**: 1,191
 - **Failing**: 0
-- **Test Files**: 55
-- **Duration**: ~19 seconds
-- **Last Run**: Session 10
+- **Test Files**: 64
+- **Duration**: ~20 seconds
+- **Last Run**: Session 11
 
 ## Test Files
 
@@ -68,10 +68,19 @@
 | player-manager.test.ts | 30 | Join, leave, disconnect, sector enter, cleanup |
 | game-flow.test.ts | 11 | Claim-build-produce, multi-player, alliances, decay |
 | world-determinism.test.ts | 13 | Seed determinism, terrain, lazy sectors |
+| spectator-edge.test.ts | 18 | Broadcast failure, all event types |
+| message-validation-edge.test.ts | 18 | Encoding/decoding, factory functions, validation |
+| reputation-edge.test.ts | 11 | Empty input, territory, cooperation, determinism |
+| player-manager-stress.test.ts | 8 | 100 players, overcrowding, cleanup |
+| validation-coverage.test.ts | 24 | All 10 validated message types |
+| tick-result-handler.test.ts | 32 | Resource DMs, decay, builds, crafts, periodic tasks, cleanup |
+| player-action-loop.test.ts | 22 | Explorer spiral, solver guard, builder decisions, alliance logic |
+| security-hardening.test.ts | 17 | Key sanitization, amount validation, registration enforcement |
+| dm-handler-edge.test.ts | 29 | Sector manager, alliance manager, score manager, build costs |
 
 ## Test Categories
 
-### Unit Tests (~620)
+### Unit Tests (~720)
 - World generator determinism and correctness
 - Challenge generation and solution verification (3 types)
 - Sector manager CRUD operations
@@ -90,7 +99,7 @@
 - Disconnect/reconnect with state preservation
 - Crafting with resource deduction and output
 
-### Edge Case Tests (~250)
+### Edge Case Tests (~350)
 - Wall decay resistance
 - Simultaneous claim attempts
 - Max structures per node
@@ -134,6 +143,12 @@
 - Tick crafting queue progression and production
 - Game flow: claim-build-produce, multi-player, alliances, decay
 - World seed determinism, terrain distribution, lazy sectors
+- TickResultHandler: resource DMs, decay processing, build/craft completions
+- TickResultHandler: periodic tasks, alliance expiry, long-session cleanup
+- Player action loop: explorer spiral, solver concurrency, builder decisions
+- Security: resource key sanitization, prototype pollution prevention
+- Security: transfer amount validation, registration enforcement
+- DM handler: sector manager, alliance manager, score manager edge cases
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors
