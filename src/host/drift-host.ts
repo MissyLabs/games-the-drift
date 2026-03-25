@@ -50,6 +50,7 @@ import {
   EXTRACTOR_BUILD_COST,
   MESSAGE_MAX_AGE_MS,
   DEDUP_CACHE_SIZE,
+  CRAFTING_RECIPES,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -175,7 +176,7 @@ export class DriftHost {
         console.log(`[DriftHost] Peer connected: ${peerId}`);
       },
       onPeerDisconnected: (peerId: string) => {
-        console.log(`[DriftHost] Peer disconnected: ${peerId}`);
+        this.handlePeerDisconnect(peerId);
       },
     };
 
@@ -1419,6 +1420,64 @@ export class DriftHost {
 
     const tag = sectorTag(coords.x, coords.y);
     await this.node.broadcast([tag], encodePayload(payload));
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: peer disconnect handling
+  // -------------------------------------------------------------------------
+
+  /**
+   * Handle a peer disconnection event from the transport layer.
+   *
+   * When a peer disconnects unexpectedly (network failure, crash), mark the
+   * player as inactive by clearing their subscribed sectors so the decay
+   * system will eventually reclaim their structures. The player state is
+   * preserved so they can reconnect and resume with their inventory intact.
+   */
+  private handlePeerDisconnect(peerId: string): void {
+    // Find the player by their peerId
+    for (const [pubkey, player] of this.players) {
+      if (player.peerId === peerId) {
+        console.log(
+          `[DriftHost] Player disconnected: ${pubkey.slice(0, 16)}... ` +
+            `(${player.nodesOwned.size} nodes, ${player.subscribedSectors.size} sectors)`,
+        );
+
+        // Clear subscribed sectors so decay will kick in after threshold
+        // but DON'T remove the player from the map — they can reconnect
+        player.subscribedSectors.clear();
+        // Freeze lastSeenTick so decay countdown starts from here
+        player.lastSeenTick = this.currentTick;
+
+        // Cancel any pending builds/crafts for this player (they can't receive results)
+        for (const [nodeId, entry] of this.sectorManager.getBuildQueue()) {
+          if (entry.builderPubkey === pubkey) {
+            // Refund resources for in-progress builds
+            for (const [resource, amount] of Object.entries(entry.resourceCost)) {
+              player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
+            }
+            this.sectorManager.getBuildQueue().delete(nodeId);
+            console.log(`[DriftHost] Cancelled build on ${nodeId} for disconnected player`);
+          }
+        }
+
+        // Cancel pending crafts and refund inputs
+        for (const [key, job] of this.tickProcessor.getCraftQueue()) {
+          if (job.crafterPubkey === pubkey) {
+            const recipe = CRAFTING_RECIPES.find((r: { id: string }) => r.id === job.recipeId);
+            if (recipe) {
+              for (const [resource, amount] of Object.entries(recipe.inputs)) {
+                player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
+              }
+            }
+            this.tickProcessor.getCraftQueue().delete(key);
+            console.log(`[DriftHost] Cancelled craft ${job.recipeId} for disconnected player`);
+          }
+        }
+
+        break;
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
