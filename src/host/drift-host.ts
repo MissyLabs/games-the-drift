@@ -221,7 +221,7 @@ export class DriftHost {
     // Build the world and wire up sub-systems.
     const sectors = generateWorld(this.seed);
     this.sectorManager = new SectorManager(sectors);
-    this.tickProcessor = new TickProcessor(this.sectorManager, this.players);
+    this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);
     this.spectator = new SpectatorPublisher(this.node);
 
     // Register this host in the service-discovery layer.
@@ -1208,6 +1208,19 @@ export class DriftHost {
     for (const key of activeSectors) {
       const [x, y] = key.split(',').map(Number) as [number, number];
       await this.broadcastSectorState({ x, y });
+    }
+
+    // --- Broadcast sector events ---
+    for (const { sectorKey, event } of result.sectorEvents) {
+      const [sx, sy] = sectorKey.split(',').map(Number);
+      const tag = sectorTag(sx, sy);
+      await this.node.broadcast([tag], encodePayload({
+        type: 'sector:event',
+        sector: { x: sx, y: sy },
+        event,
+        tick: this.currentTick,
+      }));
+      console.log(`[DriftHost] Sector event: ${event.type} in sector ${sectorKey}`);
     }
 
     // --- Expire alliances ---

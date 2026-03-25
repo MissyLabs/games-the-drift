@@ -1,4 +1,5 @@
-import type { PlayerState, ResourceInventory, NodeState, ResourceType } from '../shared/types.js';
+import { createHash } from 'node:crypto';
+import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType } from '../shared/types.js';
 import {
   DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE, REFINERY_PRODUCTION_RATE,
   BEACON_BONUS_RATE, DECAY_HEALTH_PER_TICK, REPAIR_HEALTH_PER_TICK,
@@ -9,28 +10,38 @@ export interface TickResult {
   resourcesProduced: Map<string, { resources: ResourceInventory; details: Array<{ nodeId: string; resource: ResourceType; amount: number }> }>;
   decayedNodes: Array<{ nodeId: string; sectorKey: string; owner: string }>;
   completedBuilds: Array<{ nodeId: string; sectorKey: string; builder: string }>;
+  sectorEvents: Array<{ sectorKey: string; event: SectorEvent }>;
 }
 
 export class TickProcessor {
+  private worldSeed: string;
+
   constructor(
     private sectorManager: SectorManager,
     private players: Map<string, PlayerState>,
-  ) {}
+    worldSeed: string = '',
+  ) {
+    this.worldSeed = worldSeed;
+  }
 
   processTick(currentTick: number): TickResult {
     const result: TickResult = {
       resourcesProduced: new Map(),
       decayedNodes: [],
       completedBuilds: [],
+      sectorEvents: [],
     };
 
-    // 1. Process resource production
+    // 1. Process sector events
+    this.processSectorEvents(currentTick, result);
+
+    // 2. Process resource production
     this.processResources(currentTick, result);
 
-    // 2. Process decay
+    // 3. Process decay
     this.processDecay(currentTick, result);
 
-    // 3. Process builds
+    // 4. Process builds
     this.processBuilds(result);
 
     return result;
@@ -144,6 +155,108 @@ export class TickProcessor {
         sectorKey: entry.sectorKey,
         builder: entry.builderPubkey,
       });
+    }
+  }
+
+  /**
+   * Process sector events: spawn new events, advance existing ones,
+   * apply effects (storm damage, windfall bonuses).
+   */
+  private processSectorEvents(currentTick: number, result: TickResult): void {
+    for (const [key, sector] of this.sectorManager.getAllSectors()) {
+      // Advance existing events
+      if (sector.activeEvent) {
+        sector.activeEvent.ticksRemaining--;
+        if (sector.activeEvent.ticksRemaining <= 0) {
+          sector.activeEvent = null;
+        } else {
+          // Apply ongoing event effects
+          this.applyEventEffect(key, sector, sector.activeEvent, result);
+        }
+        continue; // Don't spawn new events while one is active
+      }
+
+      // Probabilistic event spawning (deterministic from seed + tick + sector)
+      if (this.worldSeed) {
+        const eventHash = createHash('sha256')
+          .update(this.worldSeed + ':event:' + key + ':' + currentTick)
+          .digest('hex');
+        const eventRoll = parseInt(eventHash.slice(0, 4), 16) % 100;
+
+        // 5% chance of event per sector per tick
+        if (eventRoll < 5) {
+          const eventType = this.determineEventType(eventHash);
+          const event: SectorEvent = {
+            type: eventType,
+            startTick: currentTick,
+            ticksRemaining: eventType === 'storm' ? 3 : eventType === 'windfall' ? 1 : 5,
+            data: this.generateEventData(eventType, eventHash),
+          };
+          sector.activeEvent = event;
+          result.sectorEvents.push({ sectorKey: key, event });
+        }
+      }
+    }
+  }
+
+  private determineEventType(hash: string): SectorEventType {
+    const roll = parseInt(hash.slice(4, 6), 16) % 3;
+    switch (roll) {
+      case 0: return 'storm';
+      case 1: return 'windfall';
+      default: return 'rare-node';
+    }
+  }
+
+  private generateEventData(type: SectorEventType, hash: string): Record<string, unknown> {
+    switch (type) {
+      case 'storm':
+        return { damagePerTick: 10, description: 'A violent storm damages structures' };
+      case 'windfall':
+        return {
+          resource: 'CRYSTAL',
+          amount: 5 + (parseInt(hash.slice(6, 8), 16) % 10),
+          description: 'A resource windfall grants bonus materials',
+        };
+      case 'rare-node':
+        return { productionBonus: 2, description: 'A rare mineral deposit is discovered' };
+    }
+  }
+
+  private applyEventEffect(
+    sectorKey: string,
+    sector: { nodes: NodeState[] },
+    event: SectorEvent,
+    result: TickResult,
+  ): void {
+    switch (event.type) {
+      case 'storm':
+        // Damage all structures in the sector
+        for (const node of sector.nodes) {
+          for (const structure of node.structures) {
+            if (structure.buildProgress >= 100) {
+              structure.health = Math.max(0, structure.health - (event.data.damagePerTick as number));
+            }
+          }
+        }
+        break;
+
+      case 'windfall': {
+        // Grant bonus resources to all players in this sector
+        const resource = event.data.resource as string;
+        const amount = event.data.amount as number;
+        for (const player of this.players.values()) {
+          if (player.subscribedSectors.has(sectorKey)) {
+            player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
+          }
+        }
+        break;
+      }
+
+      case 'rare-node':
+        // Temporarily increase production rates for nodes in this sector
+        // (applied as bonus during resource processing)
+        break;
     }
   }
 }

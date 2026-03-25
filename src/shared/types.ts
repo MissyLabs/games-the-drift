@@ -87,6 +87,22 @@ export interface SectorState {
   terrain: TerrainType;
   /** Coords of neighbouring sectors (up to 4 cardinal neighbours). */
   adjacentSectors: Coords[];
+  /** Active sector event, if any. */
+  activeEvent?: SectorEvent | null;
+}
+
+/** Types of events that can occur in a sector. */
+export type SectorEventType = 'storm' | 'windfall' | 'rare-node';
+
+/** A temporary event affecting a sector. */
+export interface SectorEvent {
+  type: SectorEventType;
+  /** Tick the event started. */
+  startTick: number;
+  /** Ticks remaining until the event ends. */
+  ticksRemaining: number;
+  /** Event-specific data. */
+  data: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------------
