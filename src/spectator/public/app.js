@@ -147,6 +147,12 @@
       case 'upgrade:completed':
         applyUpgradeEvent(event);
         break;
+      case 'sector:event':
+        applySectorEvent(event);
+        break;
+      case 'sector:discovered':
+        applySectorDiscovered(event);
+        break;
     }
     updateStatusBar();
   }
@@ -228,6 +234,30 @@
     if (!world) return;
     world.players = world.players.filter(function (p) { return p.pubkeyHex !== e.pubkeyHex; });
     renderPlayers();
+  }
+
+  function applySectorEvent(e) {
+    // Sector events (storms, windfalls) don't change world state in the snapshot,
+    // but they update the sector details if the affected sector is selected.
+    if (selectedSector && e.sector &&
+        selectedSector.x === e.sector.x && selectedSector.y === e.sector.y) {
+      renderSectorDetails(selectedSector);
+    }
+  }
+
+  function applySectorDiscovered(e) {
+    // A new sector was discovered. If the snapshot already has sectors,
+    // this is an incremental discovery beyond the initial grid.
+    if (!world) return;
+    if (e.sector && !findSector(e.sector)) {
+      world.sectors.push({
+        key: e.sector.x + ',' + e.sector.y,
+        coords: { x: e.sector.x, y: e.sector.y },
+        terrain: e.terrain || 'unknown',
+        nodes: []
+      });
+      renderGrid();
+    }
   }
 
   function applyAllianceFormed(e) {
