@@ -11,6 +11,7 @@ import { randomBytes } from 'crypto';
 import type {
   WorldInitPayload,
   SectorStatePayload,
+  SectorEnterPayload,
   PlayerJoinPayload,
   PlayerLeavePayload,
   ChallengeSolutionPayload,
@@ -402,6 +403,30 @@ export async function createBuildRequest(
     privateKey,
   );
   return { ...payload, signature };
+}
+
+// ---------------------------------------------------------------------------
+// Player → host (unsigned sector entry)
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a `sector:enter` payload sent via DM from a player to the host
+ * when entering a new sector.
+ *
+ * @param sector - Grid coordinates of the sector to enter.
+ * @param playerPubkeyHex - Hex-encoded public key of the entering player.
+ * @returns `SectorEnterPayload`.
+ */
+export function createSectorEnter(
+  sector: Coords,
+  playerPubkeyHex: string,
+): SectorEnterPayload {
+  return {
+    type: 'sector:enter',
+    sector,
+    playerPubkeyHex,
+    timestamp: Date.now(),
+  };
 }
 
 // ---------------------------------------------------------------------------

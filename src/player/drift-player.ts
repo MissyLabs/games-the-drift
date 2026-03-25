@@ -28,7 +28,7 @@ import type {
   GameConfig,
 } from '../shared/types.js';
 import { GAME_TAG, sectorTag } from '../shared/constants.js';
-import { encodePayload, decodePayload } from '../shared/messages.js';
+import { encodePayload, decodePayload, createSectorEnter } from '../shared/messages.js';
 import { Explorer } from './explorer.js';
 import { Solver } from './solver.js';
 import { Builder } from './builder.js';
@@ -339,11 +339,7 @@ export class DriftPlayer {
 
     // Inform the host so it can push sector:state to us.
     if (this.hostPeerId !== null) {
-      const enterPayload = {
-        type: 'sector:enter',
-        sector: coords,
-        playerPubkeyHex: this.node.getPublicKeyHex(),
-      };
+      const enterPayload = createSectorEnter(coords, this.node.getPublicKeyHex());
       await this.node.sendDirect(
         this.hostPeerId,
         encodePayload(enterPayload),
