@@ -61,6 +61,18 @@ describe('generateSector', () => {
     expect(farSector.nodes).toHaveLength(NODES_PER_SECTOR);
     expect(farSector.coords).toEqual({ x: 40, y: -30 });
   });
+
+  it('distant sectors have higher production rates than origin sectors', () => {
+    const originSector = generateSector(SEED, { x: 0, y: 0 });
+    const distantSector = generateSector(SEED, { x: 20, y: 20 });
+
+    const originMaxRate = Math.max(...originSector.nodes.map(n => n.productionRate));
+    const distantMinRate = Math.min(...distantSector.nodes.map(n => n.productionRate));
+
+    // Origin: base 1-3, no bonus. Distant (dist=20): base 1-3 + 2 bonus = 3-5
+    expect(originMaxRate).toBeLessThanOrEqual(3);
+    expect(distantMinRate).toBeGreaterThanOrEqual(3); // at least base 1 + 2 bonus
+  });
 });
 
 // ---------------------------------------------------------------------------

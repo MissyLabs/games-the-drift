@@ -213,7 +213,7 @@ describe('generateWorld', () => {
   });
 
   describe('production rates', () => {
-    it('all node production rates are between 1 and 3 inclusive', () => {
+    it('initial grid node production rates are between 1 and 3 inclusive', () => {
       const world = generateWorld(FIXED_SEED_A);
       for (const [key, sector] of world) {
         for (const node of sector.nodes) {

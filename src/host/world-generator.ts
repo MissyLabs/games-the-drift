@@ -152,7 +152,11 @@ function generateNodes(seed: string, coords: Coords, terrain: TerrainType): Node
   for (let i = 0; i < NODES_PER_SECTOR; i++) {
     const nodeId = `n-${coords.x}.${coords.y}.${i}`;
     const nodeHash = hashHex(seed, 'node', nodeId);
-    const productionRate = 1 + (hexToNumber(nodeHash, 0, 2) % 3); // 1–3
+    // Base production 1–3, plus distance bonus (up to +2 at radius 20+)
+    const baseProduction = 1 + (hexToNumber(nodeHash, 0, 2) % 3);
+    const distance = Math.max(Math.abs(coords.x), Math.abs(coords.y));
+    const distanceBonus = Math.min(2, Math.floor(distance / 10));
+    const productionRate = baseProduction + distanceBonus;
 
     // Assign resource based on terrain and node index
     const resourceIndex = hexToNumber(nodeHash, 2, 2) % terrainResources.length;
