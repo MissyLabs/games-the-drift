@@ -2,6 +2,7 @@ import type { NodeState, ResourceInventory, StructureType } from '../shared/type
 import {
   EXTRACTOR_BUILD_COST, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE,
+  TELEPORTER_BUILD_COST_CRYSTAL, TELEPORTER_BUILD_COST_ORE, TELEPORTER_BUILD_COST_PLASMA,
   MAX_STRUCTURES_PER_NODE, MAX_STRUCTURE_LEVEL, UPGRADE_COST_MULTIPLIER,
   CRAFTING_RECIPES,
 } from '../shared/constants.js';
@@ -85,6 +86,20 @@ export class Builder {
       if (!hasWall && hasOtherStructures) {
         this.buildCount++;
         return { nodeId: buildableNode.nodeId, structure: 'wall' };
+      }
+    }
+
+    // Build teleporter for fast travel when we have all three resources
+    if (crystals >= TELEPORTER_BUILD_COST_CRYSTAL && ore >= TELEPORTER_BUILD_COST_ORE) {
+      const plasma = inventory['PLASMA'] || 0;
+      if (plasma >= TELEPORTER_BUILD_COST_PLASMA) {
+        const hasTeleporter = buildableNode.structures.some(
+          s => s.type === 'teleporter' && s.buildProgress >= 100,
+        );
+        if (!hasTeleporter) {
+          this.buildCount++;
+          return { nodeId: buildableNode.nodeId, structure: 'teleporter' };
+        }
       }
     }
 
@@ -181,6 +196,7 @@ export class Builder {
       case 'refinery': return { CRYSTAL: REFINERY_BUILD_COST_CRYSTAL, ORE: REFINERY_BUILD_COST_ORE };
       case 'beacon': return { CRYSTAL: BEACON_BUILD_COST };
       case 'wall': return { CRYSTAL: WALL_BUILD_COST_CRYSTAL, ORE: WALL_BUILD_COST_ORE };
+      case 'teleporter': return { CRYSTAL: TELEPORTER_BUILD_COST_CRYSTAL, ORE: TELEPORTER_BUILD_COST_ORE, PLASMA: TELEPORTER_BUILD_COST_PLASMA };
     }
   }
 }

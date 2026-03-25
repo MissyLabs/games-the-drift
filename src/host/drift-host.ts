@@ -544,7 +544,7 @@ export class DriftHost {
       challengeDifficultyBase: CHALLENGE_DIFFICULTY_BASE,
       tickInterval: this.tickInterval,
       resourceTypes: ['CRYSTAL', 'ORE', 'PLASMA'],
-      structureTypes: ['extractor', 'refinery', 'beacon', 'wall'],
+      structureTypes: ['extractor', 'refinery', 'beacon', 'wall', 'teleporter'],
     };
 
     const worldInit = createWorldInit(

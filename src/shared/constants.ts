@@ -90,6 +90,14 @@ export const WALL_BUILD_TICKS = 2;
 /** Decay resistance multiplier for nodes with a wall (structures decay slower). */
 export const WALL_DECAY_RESISTANCE = 0.5;
 
+/** Cost to build a teleporter (all three resources). */
+export const TELEPORTER_BUILD_COST_CRYSTAL = 25;
+export const TELEPORTER_BUILD_COST_ORE = 15;
+export const TELEPORTER_BUILD_COST_PLASMA = 10;
+
+/** Ticks required to complete a teleporter build. */
+export const TELEPORTER_BUILD_TICKS = 6;
+
 /** Maximum level a structure can be upgraded to. */
 export const MAX_STRUCTURE_LEVEL = 3;
 

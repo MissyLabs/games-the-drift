@@ -4,6 +4,8 @@ import {
   REFINERY_BUILD_TICKS, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, BEACON_BUILD_TICKS,
   WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE, WALL_BUILD_TICKS,
+  TELEPORTER_BUILD_COST_CRYSTAL, TELEPORTER_BUILD_COST_ORE, TELEPORTER_BUILD_COST_PLASMA,
+  TELEPORTER_BUILD_TICKS,
   MAX_STRUCTURE_LEVEL, UPGRADE_COST_MULTIPLIER, UPGRADE_TICKS,
 } from '../shared/constants.js';
 import { generateSector, isInBounds } from './world-generator.js';
@@ -15,6 +17,7 @@ export function getBuildCost(structureType: StructureType): ResourceInventory {
     case 'refinery': return { CRYSTAL: REFINERY_BUILD_COST_CRYSTAL, ORE: REFINERY_BUILD_COST_ORE };
     case 'beacon': return { CRYSTAL: BEACON_BUILD_COST };
     case 'wall': return { CRYSTAL: WALL_BUILD_COST_CRYSTAL, ORE: WALL_BUILD_COST_ORE };
+    case 'teleporter': return { CRYSTAL: TELEPORTER_BUILD_COST_CRYSTAL, ORE: TELEPORTER_BUILD_COST_ORE, PLASMA: TELEPORTER_BUILD_COST_PLASMA };
   }
 }
 
@@ -25,6 +28,7 @@ export function getBuildTicks(structureType: StructureType): number {
     case 'refinery': return REFINERY_BUILD_TICKS;
     case 'beacon': return BEACON_BUILD_TICKS;
     case 'wall': return WALL_BUILD_TICKS;
+    case 'teleporter': return TELEPORTER_BUILD_TICKS;
   }
 }
 
