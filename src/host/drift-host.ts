@@ -329,6 +329,11 @@ export class DriftHost {
     this.gameState = 'active';
     this.startTickLoop();
 
+    // Publish game:started spectator event
+    await this.spectator.gameStarted(
+      this.seed, GRID_SIZE, this.tickInterval, this.currentTick,
+    );
+
     console.log(
       `[DriftHost] Game active! Seed: ${this.seed.slice(0, 16)}...`,
     );
@@ -357,6 +362,15 @@ export class DriftHost {
 
     // Save final state snapshot for crash recovery.
     await this.saveState();
+
+    // Publish game:stopped spectator event
+    if (this.spectator) {
+      await this.spectator.gameStopped(
+        this.currentTick,
+        this.players.size,
+        this.countClaimedNodes(),
+      );
+    }
 
     // Flush session summaries for every player before shutting down.
     for (const [pubkey, player] of this.players) {
@@ -521,6 +535,9 @@ export class DriftHost {
       // Re-trust and re-send world state
       await this.node.allowAgent(pubkey);
       await this.broadcastWorldInit();
+
+      // Publish reconnection to spectators
+      await this.spectator.playerReconnected(pubkey, this.currentTick, existing.nodesOwned.size);
 
       // Re-send sector states for sectors the player was in
       for (const sectorKey of existing.subscribedSectors) {
@@ -1034,6 +1051,11 @@ export class DriftHost {
       (this.resourceTransfersCount.get(senderPubkey) ?? 0) + 1,
     );
 
+    // Publish spectator event
+    await this.spectator.resourceTransferred(
+      senderPubkey, payload.recipientPubkeyHex, payload.resources, this.currentTick,
+    );
+
     console.log(`[DriftHost] Resource transfer: ${senderPubkey.slice(0, 8)}... -> ${payload.recipientPubkeyHex.slice(0, 8)}...`);
   }
 
@@ -1526,14 +1548,25 @@ export class DriftHost {
         signature: '',
       });
 
-      await this.spectator.structureBuilt(
-        coords,
-        build.nodeId,
-        build.structureType,
-        level,
-        build.builder,
-        this.currentTick,
-      );
+      if (build.isUpgrade) {
+        await this.spectator.upgradeCompleted(
+          coords,
+          build.nodeId,
+          build.structureType,
+          level,
+          build.builder,
+          this.currentTick,
+        );
+      } else {
+        await this.spectator.structureBuilt(
+          coords,
+          build.nodeId,
+          build.structureType,
+          level,
+          build.builder,
+          this.currentTick,
+        );
+      }
     }
 
     // --- Re-broadcast sector state for all subscribed sectors ---

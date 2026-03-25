@@ -234,4 +234,114 @@ export class SpectatorPublisher {
       tick,
     });
   }
+
+  /**
+   * Publish a `game:started` event when the game transitions from lobby to active.
+   *
+   * @param seed - Hex-encoded world seed.
+   * @param gridSize - Side length of the sector grid.
+   * @param tickInterval - Milliseconds between ticks.
+   * @param tick - Current tick number (usually 0).
+   */
+  async gameStarted(
+    seed: string,
+    gridSize: number,
+    tickInterval: number,
+    tick: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'game:started',
+      seed: seed.slice(0, 16) + '...', // Truncated for display
+      gridSize,
+      tickInterval,
+      tick,
+    });
+  }
+
+  /**
+   * Publish a `game:stopped` event when the game ends.
+   *
+   * @param tick - Final tick number.
+   * @param playerCount - Number of players who participated.
+   * @param totalClaims - Total nodes claimed during the session.
+   */
+  async gameStopped(
+    tick: number,
+    playerCount: number,
+    totalClaims: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'game:stopped',
+      tick,
+      playerCount,
+      totalClaims,
+    });
+  }
+
+  /**
+   * Publish a `player:reconnected` event when a previously disconnected player
+   * rejoins the game.
+   *
+   * @param pubkeyHex - Hex-encoded public key of the reconnecting player.
+   * @param tick - Tick number at which the reconnection occurred.
+   * @param nodesOwned - Number of nodes the player still owns.
+   */
+  async playerReconnected(
+    pubkeyHex: string,
+    tick: number,
+    nodesOwned: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'player:reconnected',
+      pubkeyHex,
+      tick,
+      nodesOwned,
+    });
+  }
+
+  /**
+   * Publish a `resource:transferred` event when a player transfers resources
+   * to another player.
+   *
+   * @param sender - Hex-encoded public key of the sender.
+   * @param recipient - Hex-encoded public key of the recipient.
+   * @param resources - Resources transferred.
+   * @param tick - Tick at which the transfer occurred.
+   */
+  async resourceTransferred(
+    sender: string,
+    recipient: string,
+    resources: Record<string, number>,
+    tick: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'resource:transferred',
+      sender,
+      recipient,
+      resources,
+      tick,
+    });
+  }
+
+  /**
+   * Publish an `upgrade:completed` event when a structure is upgraded to a new level.
+   */
+  async upgradeCompleted(
+    sector: Coords,
+    nodeId: string,
+    structure: StructureType,
+    newLevel: number,
+    upgradedBy: string,
+    tick: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'upgrade:completed',
+      sector,
+      nodeId,
+      structure,
+      newLevel,
+      upgradedBy,
+      tick,
+    });
+  }
 }
