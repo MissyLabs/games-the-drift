@@ -539,6 +539,35 @@ export class DriftPlayer {
       }
     }
 
+    // --- 2b. Upgrade decisions (if no new build was requested) ---
+    if (state !== null && this.hostPeerId !== null) {
+      const myPubkeyUpgrade = this.node.getPublicKeyHex();
+      const myNodesUpgrade = state.nodes.filter((n) => n.owner === myPubkeyUpgrade);
+      const upgradeDecision = this.builder.decideUpgrade(myNodesUpgrade, this.inventory);
+
+      if (upgradeDecision !== null) {
+        console.log(
+          `[DriftPlayer] Requesting upgrade on ${upgradeDecision.nodeId}[${upgradeDecision.structureIndex}].`,
+        );
+
+        const upgradePayload = {
+          type: 'upgrade:request' as const,
+          nodeId: upgradeDecision.nodeId,
+          sector: state.sector,
+          structureIndex: upgradeDecision.structureIndex,
+          builderPubkeyHex: myPubkeyUpgrade,
+          timestamp: Date.now(),
+          signature: '',
+        };
+
+        await this.node.sendDirect(
+          this.hostPeerId,
+          encodePayload(upgradePayload),
+          this.hostPubkeyHex ?? undefined,
+        );
+      }
+    }
+
     // --- 3. Alliance negotiation ---
     if (state !== null) {
       // Track other players in this sector

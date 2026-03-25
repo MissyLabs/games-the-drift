@@ -2,12 +2,17 @@ import type { NodeState, ResourceInventory, StructureType } from '../shared/type
 import {
   EXTRACTOR_BUILD_COST, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE,
-  MAX_STRUCTURES_PER_NODE,
+  MAX_STRUCTURES_PER_NODE, MAX_STRUCTURE_LEVEL, UPGRADE_COST_MULTIPLIER,
 } from '../shared/constants.js';
 
 export interface BuildDecision {
   nodeId: string;
   structure: StructureType;
+}
+
+export interface UpgradeDecision {
+  nodeId: string;
+  structureIndex: number;
 }
 
 export class Builder {
@@ -83,5 +88,53 @@ export class Builder {
     }
 
     return null;
+  }
+
+  /**
+   * Decide whether to upgrade an existing structure.
+   * Prioritizes upgrading extractors (more resources) then refineries.
+   */
+  decideUpgrade(
+    ownedNodes: NodeState[],
+    inventory: ResourceInventory,
+  ): UpgradeDecision | null {
+    for (const node of ownedNodes) {
+      // Don't upgrade if there's an active build on this node
+      const hasBuilding = node.structures.some(s => s.buildProgress < 100);
+      if (hasBuilding) continue;
+
+      for (let i = 0; i < node.structures.length; i++) {
+        const structure = node.structures[i];
+        if (structure.buildProgress < 100) continue;
+        if (structure.level >= MAX_STRUCTURE_LEVEL) continue;
+
+        // Check if we can afford the upgrade
+        const baseCost = this.getBaseCost(structure.type);
+        if (!baseCost) continue;
+
+        let canAfford = true;
+        for (const [resource, amount] of Object.entries(baseCost)) {
+          const upgradeCost = Math.ceil(amount * UPGRADE_COST_MULTIPLIER * structure.level);
+          if ((inventory[resource] ?? 0) < upgradeCost) {
+            canAfford = false;
+            break;
+          }
+        }
+
+        if (canAfford) {
+          return { nodeId: node.nodeId, structureIndex: i };
+        }
+      }
+    }
+    return null;
+  }
+
+  private getBaseCost(type: StructureType): ResourceInventory | null {
+    switch (type) {
+      case 'extractor': return { CRYSTAL: EXTRACTOR_BUILD_COST };
+      case 'refinery': return { CRYSTAL: REFINERY_BUILD_COST_CRYSTAL, ORE: REFINERY_BUILD_COST_ORE };
+      case 'beacon': return { CRYSTAL: BEACON_BUILD_COST };
+      case 'wall': return { CRYSTAL: WALL_BUILD_COST_CRYSTAL, ORE: WALL_BUILD_COST_ORE };
+    }
   }
 }
