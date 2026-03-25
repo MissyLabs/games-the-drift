@@ -127,6 +127,7 @@
         renderGrid();
         renderTeleporterLinks();
         renderAllianceLinks();
+        renderMinimap();
         renderLeaderboard();
         renderPlayers();
         renderAlliances();
@@ -511,6 +512,108 @@
     // Insert SVG into grid container.
     sectorGrid.style.position = 'relative';
     sectorGrid.appendChild(svg);
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Mini-map (world overview canvas)
+  // -----------------------------------------------------------------------
+
+  var minimapCanvas = document.getElementById('minimap');
+  var minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+
+  function renderMinimap() {
+    if (!minimapCtx || !minimapCanvas || !world || !world.sectors || world.sectors.length === 0) return;
+
+    var cw = minimapCanvas.width;
+    var ch = minimapCanvas.height;
+    minimapCtx.clearRect(0, 0, cw, ch);
+
+    // Compute bounds
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    world.sectors.forEach(function (s) {
+      if (s.coords.x < minX) minX = s.coords.x;
+      if (s.coords.x > maxX) maxX = s.coords.x;
+      if (s.coords.y < minY) minY = s.coords.y;
+      if (s.coords.y > maxY) maxY = s.coords.y;
+    });
+
+    var cols = maxX - minX + 1;
+    var rows = maxY - minY + 1;
+    var cellW = Math.floor(cw / cols);
+    var cellH = Math.floor(ch / rows);
+    var size = Math.max(2, Math.min(cellW, cellH) - 1);
+
+    // Draw each sector as a colored square
+    world.sectors.forEach(function (s) {
+      var cx = (s.coords.x - minX) * cellW + cellW / 2;
+      var cy = (s.coords.y - minY) * cellH + cellH / 2;
+
+      // Color based on dominant owner
+      var ownerCounts = {};
+      var topOwner = null;
+      var topCount = 0;
+      s.nodes.forEach(function (n) {
+        if (!n.owner) return;
+        ownerCounts[n.owner] = (ownerCounts[n.owner] || 0) + 1;
+        if (ownerCounts[n.owner] > topCount) {
+          topCount = ownerCounts[n.owner];
+          topOwner = n.owner;
+        }
+      });
+
+      if (topOwner) {
+        minimapCtx.fillStyle = getBotColor(topOwner);
+        minimapCtx.globalAlpha = 0.5 + (topCount / s.nodes.length) * 0.5;
+      } else {
+        minimapCtx.fillStyle = '#374151';
+        minimapCtx.globalAlpha = 0.5;
+      }
+
+      minimapCtx.fillRect(cx - size / 2, cy - size / 2, size, size);
+      minimapCtx.globalAlpha = 1.0;
+    });
+
+    // Draw selected sector indicator
+    if (selectedSector) {
+      var sx = (selectedSector.x - minX) * cellW + cellW / 2;
+      var sy = (selectedSector.y - minY) * cellH + cellH / 2;
+      minimapCtx.strokeStyle = '#06b6d4';
+      minimapCtx.lineWidth = 2;
+      minimapCtx.strokeRect(sx - size / 2 - 2, sy - size / 2 - 2, size + 4, size + 4);
+    }
+  }
+
+  // Click on minimap to navigate
+  if (minimapCanvas) {
+    minimapCanvas.addEventListener('click', function (evt) {
+      if (!world || !world.sectors || world.sectors.length === 0) return;
+
+      var rect = minimapCanvas.getBoundingClientRect();
+      var mx = evt.clientX - rect.left;
+      var my = evt.clientY - rect.top;
+
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      world.sectors.forEach(function (s) {
+        if (s.coords.x < minX) minX = s.coords.x;
+        if (s.coords.x > maxX) maxX = s.coords.x;
+        if (s.coords.y < minY) minY = s.coords.y;
+        if (s.coords.y > maxY) maxY = s.coords.y;
+      });
+
+      var cols = maxX - minX + 1;
+      var rows = maxY - minY + 1;
+      var cellW = minimapCanvas.width / cols;
+      var cellH = minimapCanvas.height / rows;
+
+      var clickX = Math.floor(mx / cellW) + minX;
+      var clickY = Math.floor(my / cellH) + minY;
+
+      selectedSector = { x: clickX, y: clickY };
+      renderGrid();
+      renderTeleporterLinks();
+      renderMinimap();
+      renderSectorDetails(selectedSector);
+    });
   }
 
   // -----------------------------------------------------------------------

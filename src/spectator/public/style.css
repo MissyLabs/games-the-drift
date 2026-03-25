@@ -95,6 +95,29 @@ main {
   overflow: hidden;
 }
 
+/* Mini-map */
+#minimap-container {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  padding: 2px;
+  cursor: pointer;
+  z-index: 10;
+  opacity: 0.85;
+  transition: opacity 0.2s;
+}
+
+#minimap-container:hover {
+  opacity: 1;
+}
+
+#minimap {
+  display: block;
+}
+
 /* Sector grid */
 #grid-panel {
   background: var(--bg-secondary);
@@ -104,6 +127,7 @@ main {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
 }
 
 #grid-header {
