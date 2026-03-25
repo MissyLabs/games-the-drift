@@ -563,6 +563,44 @@
 - **Node tooltips**: Rich tooltips show owner, resource, structure details
 - **Teleport event**: teleport:used event formatted with arrow notation
 
+### Snapshot Validation (Session 17)
+- **Null snapshot**: Rejected as invalid
+- **Non-object snapshot**: Rejected
+- **Missing seed**: Empty string or missing seed rejected
+- **Invalid currentTick**: Non-integer, negative, or missing rejected
+- **Invalid timestamp**: Zero, negative, or missing rejected
+- **Missing sectors array**: Rejected
+- **Sector missing key/coords/nodes/terrain**: Each field validated
+- **Non-numeric coords**: x/y must be numbers
+- **Missing players array**: Rejected
+- **Invalid pubkeyHex**: Must be 64-char hex string
+- **Missing peerId/inventory/subscribedSectors**: Each validated
+- **Array vs object inventory**: Array inventory rejected (must be object)
+- **Missing alliances/buildQueue**: Arrays required
+- **BuildQueue entry validation**: nodeId, sectorKey, structureType, ticksRemaining
+- **load() with invalid file**: Returns null instead of crashing
+- **Valid snapshot with optional fields**: Passes validation
+
+### Spectator Enhancements (Session 17)
+- **Connection quality**: Tick timing computed from ring buffer of 5 arrivals
+- **Quality thresholds**: Good (0.8-1.3x), warn (0.5-2.0x), bad (outside)
+- **Bot filter**: Events filtered by primary bot pubkey
+- **Dual filter**: Category filter + bot filter compose (AND logic)
+- **Event replay buffer**: Last 50 events buffered for late-joiners
+- **CSP header**: Only on HTML files, restricts to self + WebSocket
+- **Health bars**: Green/yellow/red based on structure health percentage
+- **Sector heat map**: Border glow intensity based on claim density
+- **Keyboard shortcuts**: +/- zoom, arrows navigate, Escape deselect
+- **Teleporter network viz**: SVG lines between sectors with teleporters
+- **Game stats panel**: Sectors, claims, structures, teleporters, alliances
+
+### Teleporter Difficulty Scaling (Session 17)
+- **0 teleporters**: Base difficulty unchanged
+- **1-2 teleporters**: No bonus (floor(n/3) = 0)
+- **3 teleporters**: +1 difficulty bit
+- **6 teleporters**: +2 difficulty bits
+- **Stacks with bots**: teleporter bonus + bot bonus + distance bonus all additive
+
 ### Ledger
 - Ledger entry ordering under concurrent writes
 - Ledger consensus quorum failures

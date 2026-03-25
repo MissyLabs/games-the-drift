@@ -11,9 +11,9 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 2,007 passed, 0 failed
-- **Test Files**: 115
-- **Duration**: ~22 seconds
+- **Tests**: 2,407 passed, 0 failed
+- **Test Files**: 130
+- **Duration**: ~24 seconds
 - **Coverage**: Core game logic, security, spectator web UI, persistence, alliance, scoring, edge cases, challenge types (4), crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging, score manager, builder strategy, explorer navigation, solver concurrency, persistence round-trip, message encoding, world determinism, constants validation, player manager lifecycle, host handlers, resource transfer edge cases, persistence errors, tick crafting events, game flow integration, player lifecycle, tick result handling, DM dispatcher routing, host lifecycle transitions, teleporter structure, logic-puzzle challenges, state persistence advanced, spectator HTTP/WebSocket server, spectator event bridge, CLI argument parsing
 
 ### Dependencies

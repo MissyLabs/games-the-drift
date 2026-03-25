@@ -121,7 +121,7 @@ executing.  The pipeline for each DM is:
 |-----|-----------|---------|
 | `game:drift` | Bidirectional | Host announcements, player joins |
 | `game:drift/sector:{x},{y}` | Host -> Players | Sector state, claims, builds |
-| `game:drift/spectate` | Host -> Spectators | 17 event types |
+| `game:drift/spectate` | Host -> Spectators | 18 event types |
 
 ## Service Discovery
 
@@ -172,3 +172,14 @@ executing.  The pipeline for each DM is:
   - Standalone mode: start-spectator.ts creates own MagicNode, subscribes to game:drift/spectate tag
   - Browser → Server: no application messages (read-only viewers)
   - Server → Browser: snapshot (on connect), event (per spectator event), tick (per game tick)
+- Session 16 - Teleporter Fast-Travel:
+  - teleport:request DM from player to host, validated through full security pipeline
+  - teleport:success/teleport:rejected DM from host to player
+  - Player sector subscriptions updated on successful teleport
+  - Spectator event: teleport:used (18th event type)
+- Session 17 - Spectator Enhancements:
+  - Event replay buffer: late-joining browsers receive last 50 events after snapshot
+  - Content-Security-Policy header restricts scripts/styles/connections
+  - WorldSnapshot now includes tickInterval and startTime for client-side uptime display
+  - Connection quality indicator computed from tick arrival timing
+  - Teleporter network visualization via SVG overlay on grid
