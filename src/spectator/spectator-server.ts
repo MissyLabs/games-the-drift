@@ -102,6 +102,9 @@ export class SpectatorServer {
   private server: ReturnType<typeof createServer> | null = null;
   private wss: WebSocketServer | null = null;
   private clients: Set<WebSocket> = new Set();
+  /** Ring buffer of recent events for late-joining browsers. */
+  private readonly recentEvents: Array<Record<string, unknown>> = [];
+  private readonly maxRecentEvents = 50;
   private snapshot: WorldSnapshot = {
     tick: 0,
     timestamp: Date.now(),
@@ -133,8 +136,11 @@ export class SpectatorServer {
       this.clients.add(ws);
       this.log.info('Browser connected', { clients: this.clients.size });
 
-      // Send current snapshot immediately.
+      // Send current snapshot immediately, then replay recent events.
       this.send(ws, { type: 'snapshot', world: this.snapshot });
+      for (const event of this.recentEvents) {
+        this.send(ws, { type: 'event', event });
+      }
 
       ws.on('close', () => {
         this.clients.delete(ws);
@@ -190,9 +196,15 @@ export class SpectatorServer {
   }
 
   /**
-   * Push a spectator event to all connected browsers.
+   * Push a spectator event to all connected browsers and buffer it
+   * for late-joining clients.
    */
   pushEvent(event: Record<string, unknown>): void {
+    // Buffer for late-joiners.
+    this.recentEvents.push(event);
+    if (this.recentEvents.length > this.maxRecentEvents) {
+      this.recentEvents.shift();
+    }
     const msg: SpectatorWsMessage = { type: 'event', event };
     this.broadcast(msg);
   }
@@ -218,6 +230,11 @@ export class SpectatorServer {
   /** The port the server is listening on. */
   getPort(): number {
     return this.port;
+  }
+
+  /** Number of recent events in the replay buffer. */
+  getRecentEventCount(): number {
+    return this.recentEvents.length;
   }
 
   // -------------------------------------------------------------------------
@@ -269,12 +286,17 @@ export class SpectatorServer {
       const data = await readFile(filePath);
       const ext = extname(filePath);
       const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-      res.writeHead(200, {
+      const headers: Record<string, string> = {
         'Content-Type': contentType,
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
         'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
-      });
+      };
+      // CSP for HTML documents only — restrict to self and inline styles
+      if (ext === '.html') {
+        headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:";
+      }
+      res.writeHead(200, headers);
       res.end(data);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
