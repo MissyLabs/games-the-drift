@@ -106,7 +106,7 @@ describe('generateWorld', () => {
     });
 
     it('all challenges have a valid challenge type', () => {
-      const validTypes = ['hash-preimage', 'optimization', 'pattern-match'];
+      const validTypes = ['hash-preimage', 'optimization', 'pattern-match', 'logic-puzzle'];
       const world = generateWorld(FIXED_SEED_A);
       for (const [, sector] of world) {
         for (const node of sector.nodes) {
@@ -298,7 +298,7 @@ describe('generateChallenge', () => {
 
   it('sets a valid challenge type', () => {
     const challenge = generateChallenge(FIXED_SEED_A, NODE_ID, TICK);
-    expect(['hash-preimage', 'optimization', 'pattern-match']).toContain(challenge.type);
+    expect(['hash-preimage', 'optimization', 'pattern-match', 'logic-puzzle']).toContain(challenge.type);
   });
 
   it('returns a 64-character hex seed', () => {

@@ -18,7 +18,7 @@ export const RESOURCE_TYPES: readonly ResourceType[] = ['CRYSTAL', 'ORE', 'PLASM
 export type StructureType = 'extractor' | 'refinery' | 'beacon' | 'wall' | 'teleporter';
 
 /** Proof-of-work challenge variant. */
-export type ChallengeType = 'hash-preimage' | 'optimization' | 'pattern-match';
+export type ChallengeType = 'hash-preimage' | 'optimization' | 'pattern-match' | 'logic-puzzle';
 
 /** Terrain varieties a sector can have. */
 export type TerrainType = 'plains' | 'volcanic' | 'crystalline' | 'barren';
@@ -58,6 +58,7 @@ export interface Challenge {
  *
  * - `optimization`: find an input that minimises a scoring function.
  * - `pattern-match`: find an input whose hash contains a specific byte pattern.
+ * - `logic-puzzle`: find an input whose hash satisfies multiple byte constraints.
  */
 export interface ChallengeParams {
   /** For optimization: coefficients of the scoring polynomial. */
@@ -68,6 +69,8 @@ export interface ChallengeParams {
   pattern?: string;
   /** For pattern-match: minimum number of occurrences of the pattern. */
   minOccurrences?: number;
+  /** For logic-puzzle: array of byte-position constraints the hash must satisfy. */
+  constraints?: Array<{ position: number; mask: number; value: number }>;
 }
 
 /**

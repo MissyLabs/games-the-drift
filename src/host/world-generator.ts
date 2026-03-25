@@ -81,14 +81,15 @@ function generateTerrain(seed: string, coords: Coords): TerrainType {
  */
 /**
  * Deterministically choose a challenge type based on the node hash.
- * Distribution: 60% hash-preimage, 25% optimization, 15% pattern-match.
+ * Distribution: 50% hash-preimage, 22% optimization, 15% pattern-match, 13% logic-puzzle.
  */
 export function chooseChallengeType(seed: string, nodeId: string, tick: number): ChallengeType {
   const typeHash = hashHex(seed, 'challenge-type', nodeId, `${tick}`);
   const roll = hexToNumber(typeHash, 0, 4) % 100;
-  if (roll < 60) return 'hash-preimage';
-  if (roll < 85) return 'optimization';
-  return 'pattern-match';
+  if (roll < 50) return 'hash-preimage';
+  if (roll < 72) return 'optimization';
+  if (roll < 87) return 'pattern-match';
+  return 'logic-puzzle';
 }
 
 /**

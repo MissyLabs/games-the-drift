@@ -1,5 +1,5 @@
 /**
- * Tests for the multi-challenge-type system: hash-preimage, optimization, and pattern-match.
+ * Tests for the multi-challenge-type system: hash-preimage, optimization, pattern-match, and logic-puzzle.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -73,7 +73,7 @@ describe('generateTypedChallenge', () => {
 
 describe('chooseChallengeType', () => {
   it('returns a valid challenge type', () => {
-    const valid = ['hash-preimage', 'optimization', 'pattern-match'];
+    const valid = ['hash-preimage', 'optimization', 'pattern-match', 'logic-puzzle'];
     for (let tick = 0; tick < 20; tick++) {
       const type = chooseChallengeType(SEED, NODE_ID, tick);
       expect(valid).toContain(type);

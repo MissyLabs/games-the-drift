@@ -450,7 +450,7 @@ describe('Integration: Edge Cases', () => {
       for (const node of sector.nodes) {
         expect(node.owner).toBeNull();
         expect(node.challenge).not.toBeNull();
-        expect(['hash-preimage', 'optimization', 'pattern-match']).toContain(node.challenge!.type);
+        expect(['hash-preimage', 'optimization', 'pattern-match', 'logic-puzzle']).toContain(node.challenge!.type);
       }
     }
   });

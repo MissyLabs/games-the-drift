@@ -253,6 +253,60 @@ export function verifyPatternMatch(
 }
 
 // ---------------------------------------------------------------------------
+// Logic puzzle challenge
+// ---------------------------------------------------------------------------
+
+/**
+ * Verify a logic-puzzle challenge solution.
+ *
+ * Each constraint specifies a byte position, a bitmask, and a required value.
+ * The hash byte at `position`, ANDed with `mask`, must equal `value`.
+ *
+ * @param challenge - The logic-puzzle challenge.
+ * @param preimage  - Submitted preimage.
+ * @param nonce     - Submitted nonce.
+ * @returns `true` if all constraints are satisfied.
+ */
+export function verifyLogicPuzzle(
+  challenge: Challenge,
+  preimage: string,
+  nonce: number,
+): boolean {
+  if (!challenge.params?.constraints || challenge.params.constraints.length === 0) {
+    return false;
+  }
+  const hash = computeSolutionHash(challenge.seed, preimage, nonce);
+  for (const c of challenge.params.constraints) {
+    if (c.position < 0 || c.position >= hash.length) return false;
+    if ((hash[c.position] & c.mask) !== c.value) return false;
+  }
+  return true;
+}
+
+/**
+ * Solve a logic-puzzle challenge by brute-force search.
+ */
+export function solveLogicPuzzle(
+  challenge: Challenge,
+  maxAttempts: number = 1_000_000,
+): { preimage: string; nonce: number } | null {
+  if (!challenge.params?.constraints || challenge.params.constraints.length === 0) {
+    return null;
+  }
+  const preimage = challenge.seed.slice(0, 16);
+  for (let nonce = 0; nonce < maxAttempts; nonce++) {
+    const hash = computeSolutionHash(challenge.seed, preimage, nonce);
+    let valid = true;
+    for (const c of challenge.params.constraints) {
+      if (c.position < 0 || c.position >= hash.length) { valid = false; break; }
+      if ((hash[c.position] & c.mask) !== c.value) { valid = false; break; }
+    }
+    if (valid) return { preimage, nonce };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Unified verification (all challenge types)
 // ---------------------------------------------------------------------------
 
@@ -277,6 +331,8 @@ export function verifyAnySolution(
       return verifyOptimization(challenge, preimage, nonce);
     case 'pattern-match':
       return verifyPatternMatch(challenge, preimage, nonce);
+    case 'logic-puzzle':
+      return verifyLogicPuzzle(challenge, preimage, nonce);
     default:
       return false;
   }
@@ -304,6 +360,8 @@ export function solveAnyChallenge(
       return solveOptimization(challenge, maxAttempts);
     case 'pattern-match':
       return solvePatternMatch(challenge, maxAttempts);
+    case 'logic-puzzle':
+      return solveLogicPuzzle(challenge, maxAttempts);
     default:
       return null;
   }
@@ -414,6 +472,29 @@ export function generateTypedChallenge(
         target: targetHash,
         seed,
         params: { pattern, minOccurrences },
+      };
+    }
+
+    case 'logic-puzzle': {
+      // Generate 1-2 byte constraints from the seed.
+      // Each constraint: (hash[position] & mask) === value
+      // Using high-bit masks (0xF0) keeps solutions ~16x more common
+      // than full-byte constraints, ensuring solvability.
+      const constraintHash = createHash('sha256').update(seed + ':constraints').digest();
+      const numConstraints = 1 + (constraintHash[0] % 2); // 1 or 2 constraints
+      const constraints: Array<{ position: number; mask: number; value: number }> = [];
+      for (let i = 0; i < numConstraints; i++) {
+        const position = constraintHash[1 + i * 3] % 32; // byte position 0-31
+        const mask = 0xF0; // upper nibble mask for solvability
+        const value = constraintHash[2 + i * 3] & mask;
+        constraints.push({ position, mask, value });
+      }
+      return {
+        type: 'logic-puzzle',
+        difficulty,
+        target: targetHash,
+        seed,
+        params: { constraints },
       };
     }
   }
