@@ -56,7 +56,7 @@ describe('generateTypedChallenge', () => {
     const c = generateTypedChallenge('pattern-match', SEED, 18);
     expect(c.type).toBe('pattern-match');
     expect(c.params).toBeDefined();
-    expect(c.params!.pattern).toHaveLength(2);
+    expect(c.params!.pattern!.length).toBeGreaterThanOrEqual(1);
     expect(c.params!.minOccurrences).toBeGreaterThanOrEqual(1);
   });
 

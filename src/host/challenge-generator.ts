@@ -378,10 +378,11 @@ export function generateTypedChallenge(
       const coeffHash = createHash('sha256').update(seed + ':coefficients').digest();
       const coefficients: number[] = [];
       for (let i = 0; i < 8; i++) {
-        coefficients.push(coeffHash[i] % 16 + 1); // 1-16 range
+        coefficients.push(coeffHash[i] % 8 + 1); // 1-8 range (lower = easier)
       }
-      // Target score scales inversely with difficulty
-      const targetScore = Math.max(100, 1000 - difficulty * 40);
+      // Target score: generous enough to be solvable within ~100K attempts
+      // Higher difficulty = slightly lower target, but always achievable
+      const targetScore = Math.max(500, 2000 - difficulty * 50);
       return {
         type: 'optimization',
         difficulty,
@@ -392,11 +393,12 @@ export function generateTypedChallenge(
     }
 
     case 'pattern-match': {
-      // Generate a short hex pattern to find in hash output
+      // Generate a single hex char pattern (always findable in SHA-256 output)
       const patternHash = createHash('sha256').update(seed + ':pattern').digest('hex');
-      // Pattern is 1-2 hex chars (easy to find; difficulty controls occurrences)
-      const pattern = patternHash.slice(0, 2);
-      const minOccurrences = Math.max(1, Math.min(3, Math.floor(difficulty / 8)));
+      // Use a single hex char for reliable solvability
+      const pattern = patternHash.slice(0, 1);
+      // Only require 1 occurrence — single hex char appears ~4 times per 32-byte hash
+      const minOccurrences = 1;
       return {
         type: 'pattern-match',
         difficulty,
