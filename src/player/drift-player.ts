@@ -417,6 +417,25 @@ export class DriftPlayer {
           break;
         }
 
+        case 'craft:complete': {
+          const cc = payload as unknown as { craftedBy: string; recipeId: string; outputs: Record<string, number> };
+          if (cc.craftedBy === this.node.getPublicKeyHex()) {
+            for (const [res, amt] of Object.entries(cc.outputs)) {
+              // Resources already granted server-side; just log
+            }
+            console.log(
+              `[DriftPlayer] Craft complete: ${cc.recipeId} → ${JSON.stringify(cc.outputs)}`,
+            );
+          }
+          break;
+        }
+
+        case 'craft:rejected': {
+          const cr = payload as unknown as { recipeId: string; reason: string };
+          console.log(`[DriftPlayer] Craft rejected: ${cr.recipeId} - ${cr.reason}`);
+          break;
+        }
+
         case 'alliance:propose': {
           const ap = payload as unknown as AllianceProposePayload;
           void this.handleAllianceProposal(ap, envelope.senderPeerId, envelope.senderPubkeyHex ?? '');
@@ -559,6 +578,35 @@ export class DriftPlayer {
         await this.node.sendDirect(
           this.hostPeerId,
           encodePayload(upgradePayload),
+          this.hostPubkeyHex ?? undefined,
+        );
+      }
+    }
+
+    // --- 2c. Crafting decisions ---
+    if (state !== null && this.hostPeerId !== null) {
+      const myPubkeyCraft = this.node.getPublicKeyHex();
+      const myNodesCraft = state.nodes.filter((n) => n.owner === myPubkeyCraft);
+      const craftDecision = this.builder.decideCraft(myNodesCraft, this.inventory);
+
+      if (craftDecision !== null) {
+        console.log(
+          `[DriftPlayer] Requesting craft: ${craftDecision.recipeId} at ${craftDecision.nodeId}.`,
+        );
+
+        const craftPayload = {
+          type: 'craft:request' as const,
+          recipeId: craftDecision.recipeId,
+          nodeId: craftDecision.nodeId,
+          sector: state.sector,
+          crafterPubkeyHex: myPubkeyCraft,
+          timestamp: Date.now(),
+          signature: '',
+        };
+
+        await this.node.sendDirect(
+          this.hostPeerId,
+          encodePayload(craftPayload),
           this.hostPubkeyHex ?? undefined,
         );
       }

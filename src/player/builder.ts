@@ -1,8 +1,9 @@
-import type { NodeState, ResourceInventory, StructureType } from '../shared/types.js';
+import type { NodeState, ResourceInventory, StructureType, CraftingRecipe } from '../shared/types.js';
 import {
   EXTRACTOR_BUILD_COST, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE,
   MAX_STRUCTURES_PER_NODE, MAX_STRUCTURE_LEVEL, UPGRADE_COST_MULTIPLIER,
+  CRAFTING_RECIPES,
 } from '../shared/constants.js';
 
 export interface BuildDecision {
@@ -13,6 +14,11 @@ export interface BuildDecision {
 export interface UpgradeDecision {
   nodeId: string;
   structureIndex: number;
+}
+
+export interface CraftDecision {
+  recipeId: string;
+  nodeId: string;
 }
 
 export class Builder {
@@ -123,6 +129,46 @@ export class Builder {
 
         if (canAfford) {
           return { nodeId: node.nodeId, structureIndex: i };
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Decide whether to start a crafting operation.
+   * Checks all owned nodes for eligible refineries and picks the best
+   * affordable recipe that produces a resource we're low on.
+   */
+  decideCraft(
+    ownedNodes: NodeState[],
+    inventory: ResourceInventory,
+  ): CraftDecision | null {
+    for (const node of ownedNodes) {
+      for (const recipe of CRAFTING_RECIPES) {
+        // Check node has the required structure at the right level
+        const eligible = node.structures.find(
+          s => s.type === recipe.requiredStructure &&
+               s.buildProgress >= 100 &&
+               s.level >= recipe.minLevel,
+        );
+        if (!eligible) continue;
+
+        // Check player can afford inputs
+        let canAfford = true;
+        for (const [resource, amount] of Object.entries(recipe.inputs)) {
+          if ((inventory[resource] ?? 0) < amount) {
+            canAfford = false;
+            break;
+          }
+        }
+        if (!canAfford) continue;
+
+        // Prefer recipes that produce something we have little of
+        const outputResource = Object.keys(recipe.outputs)[0];
+        const currentAmount = inventory[outputResource] ?? 0;
+        if (currentAmount < 20) {
+          return { recipeId: recipe.id, nodeId: node.nodeId };
         }
       }
     }
