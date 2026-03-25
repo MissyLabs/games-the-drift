@@ -97,6 +97,10 @@
 5. Host -> state persistence snapshot every 5 ticks
 
 ### Security Pipeline (per DM)
+All DMs are processed through a serialisation queue (Session 6) to prevent
+race conditions.  Each DM waits for the previous one to complete before
+executing.  The pipeline for each DM is:
+
 1. Dedup check (SHA-256 of payload bytes)
 2. Cooldown check (30s block after 10+ invalid requests)
 3. Timestamp validation (≤2min old, ≤30s future)
@@ -105,6 +109,11 @@
 6. Sender registration check (player must be joined)
 7. Envelope pubkey → payload pubkey match
 8. Game logic validation (ownership, resources, etc.)
+
+### Tick Processing (Session 6)
+- Tick processing guarded against overlap: if a tick takes longer than the
+  interval, subsequent ticks are skipped rather than running concurrently
+- On shutdown, the DM queue is drained before the final state snapshot
 
 ## Tag Structure
 
@@ -132,7 +141,7 @@
 | Player disconnect | Builds/crafts cancelled with refund, decay timer starts |
 | Player reconnect | Re-join, re-subscribe to sectors, inventory preserved, spectator notified |
 | Host crash | State restored from JSON snapshot on restart |
-| Host disconnect | Players lose host; no failover (single host model) |
+| Host disconnect | Players lose host; auto-reconnect triggered from action loop |
 | Network partition | Leyline handles with inbox/relay |
 | Peer discovery failure | Fallback to broadcast listening |
 | Rate-limited player | 30s cooldown, all DMs silently rejected |

@@ -1861,7 +1861,9 @@ export class DriftHost {
           player.peerId,
           encodePayload(craftEvent),
           job.crafterPubkey,
-        ).catch(() => {});
+        ).catch((err: unknown) =>
+          console.error(`[DriftHost] Failed to send craft DM to ${job.crafterPubkey.slice(0, 16)}...:`, err),
+        );
       }
 
       // Record to ledger
