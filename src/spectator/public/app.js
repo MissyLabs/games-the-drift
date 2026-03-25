@@ -1088,6 +1088,37 @@
   }
 
   // -----------------------------------------------------------------------
+  // Touch zoom (pinch gesture on grid)
+  // -----------------------------------------------------------------------
+
+  var lastTouchDist = 0;
+  if (sectorGrid) {
+    sectorGrid.addEventListener('touchstart', function (evt) {
+      if (evt.touches.length === 2) {
+        var dx = evt.touches[0].clientX - evt.touches[1].clientX;
+        var dy = evt.touches[0].clientY - evt.touches[1].clientY;
+        lastTouchDist = Math.sqrt(dx * dx + dy * dy);
+      }
+    }, { passive: true });
+
+    sectorGrid.addEventListener('touchmove', function (evt) {
+      if (evt.touches.length === 2 && lastTouchDist > 0) {
+        var dx = evt.touches[0].clientX - evt.touches[1].clientX;
+        var dy = evt.touches[0].clientY - evt.touches[1].clientY;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        var scale = dist / lastTouchDist;
+        zoomLevel = Math.max(0.3, Math.min(2.0, zoomLevel * scale));
+        applyZoom();
+        lastTouchDist = dist;
+      }
+    }, { passive: true });
+
+    sectorGrid.addEventListener('touchend', function () {
+      lastTouchDist = 0;
+    }, { passive: true });
+  }
+
+  // -----------------------------------------------------------------------
   // Help overlay
   // -----------------------------------------------------------------------
 
