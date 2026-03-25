@@ -28,6 +28,7 @@ import type {
   GameConfig,
 } from '../shared/types.js';
 import { GAME_TAG, sectorTag } from '../shared/constants.js';
+import { Logger } from '../shared/logger.js';
 import { encodePayload, decodePayload, createSectorEnter } from '../shared/messages.js';
 import { Explorer } from './explorer.js';
 import { Solver } from './solver.js';
@@ -58,6 +59,7 @@ export interface DriftPlayerOptions {
 export class DriftPlayer {
   // --- Leyline node (composition, not inheritance) ---
   private readonly node: MagicNode;
+  private readonly log = new Logger({ component: 'DriftPlayer' });
 
   // --- Strategy helpers ---
   private readonly explorer: Explorer;
@@ -110,7 +112,7 @@ export class DriftPlayer {
         this.handleDirectMessage(envelope),
       onPeerDisconnected: (peerId: string) => {
         if (this.hostPeerId === peerId) {
-          console.log('[DriftPlayer] Host disconnected! Will attempt reconnect...');
+          this.log.info(' Host disconnected! Will attempt reconnect...');
           void this.attemptReconnect();
         }
       },
@@ -138,7 +140,7 @@ export class DriftPlayer {
    * starts the autonomous action loop.
    */
   async start(): Promise<void> {
-    console.log('[DriftPlayer] Starting...');
+    this.log.info(' Starting...');
     await this.node.start();
 
     // Allow messages on the lobby tag so the host can reach us.
@@ -157,16 +159,16 @@ export class DriftPlayer {
             for (const m of formed.members) {
               if (m !== myPubkey) this.allies.add(m);
             }
-            console.log(`[DriftPlayer] Alliance formed! Allies: ${this.allies.size}`);
+            this.log.info(` Alliance formed! Allies: ${this.allies.size}`);
           }
         }
       } catch (err) {
-        console.error('[DriftPlayer] Error handling game tag message:', err);
+        this.log.error('Error handling game tag message', { error: String(err) });
       }
     });
 
     // Block until at least one peer is reachable (15 s timeout).
-    console.log('[DriftPlayer] Waiting for network peers...');
+    this.log.info(' Waiting for network peers...');
     await this.node.waitForPeers(1, 15_000);
 
     // Discover a game host and send the join announcement.
@@ -175,7 +177,7 @@ export class DriftPlayer {
     this.running = true;
     this.startActionLoop();
 
-    console.log('[DriftPlayer] Active and exploring!');
+    this.log.info(' Active and exploring!');
   }
 
   /**
@@ -184,7 +186,7 @@ export class DriftPlayer {
    * Cancels the action loop and shuts the underlying MagicNode down.
    */
   async stop(): Promise<void> {
-    console.log('[DriftPlayer] Stopping...');
+    this.log.info(' Stopping...');
     this.running = false;
 
     if (this.actionLoop !== null) {
@@ -206,7 +208,7 @@ export class DriftPlayer {
     }
 
     await this.node.stop();
-    console.log('[DriftPlayer] Stopped.');
+    this.log.info(' Stopped.');
   }
 
   // ---------------------------------------------------------------------------
@@ -258,7 +260,7 @@ export class DriftPlayer {
    * Regardless, broadcast a player:join so any listening host can register us.
    */
   private async discoverAndJoin(): Promise<void> {
-    console.log('[DriftPlayer] Discovering game hosts...');
+    this.log.info(' Discovering game hosts...');
 
     const services = await this.node.discoverServices({ tags: [GAME_TAG] });
 
@@ -266,8 +268,8 @@ export class DriftPlayer {
       const host = services[0];
       this.hostPeerId = host.providerPeerId;
       this.hostPubkeyHex = host.providerPubkey;
-      console.log(
-        `[DriftPlayer] Found host: ${this.hostPeerId.slice(0, 16)}...`,
+      this.log.info(
+        ` Found host: ${this.hostPeerId.slice(0, 16)}...`,
       );
 
       // Allow encrypted messages from the host.
@@ -275,9 +277,7 @@ export class DriftPlayer {
         await this.node.allowAgent(this.hostPubkeyHex);
       }
     } else {
-      console.log(
-        '[DriftPlayer] No hosts found via discovery, waiting for world:init broadcast...',
-      );
+      this.log.info('No hosts found via discovery, waiting for world:init broadcast...');
     }
 
     // Build a minimal join payload.  The host authenticates us via the
@@ -293,7 +293,7 @@ export class DriftPlayer {
     };
 
     await this.node.broadcast([GAME_TAG], encodePayload(joinPayload));
-    console.log('[DriftPlayer] Join message broadcast.');
+    this.log.info(' Join message broadcast.');
   }
 
   // ---------------------------------------------------------------------------
@@ -320,8 +320,8 @@ export class DriftPlayer {
       void this.node.allowAgent(payload.hostPubkeyHex);
     }
 
-    console.log(
-      `[DriftPlayer] World initialised. Seed: ${this.worldSeed.slice(0, 16)}...`,
+    this.log.info(
+      ` World initialised. Seed: ${this.worldSeed.slice(0, 16)}...`,
     );
 
     // Begin exploration at the centre of the grid.
@@ -356,10 +356,7 @@ export class DriftPlayer {
             break;
         }
       } catch (err) {
-        console.error(
-          `[DriftPlayer] Error handling sector tag message (${tag}):`,
-          err,
-        );
+        this.log.error(`Error handling sector tag message (${tag})`, { error: String(err) });
       }
     });
 
@@ -377,7 +374,7 @@ export class DriftPlayer {
       );
     }
 
-    console.log(`[DriftPlayer] Entered sector (${coords.x}, ${coords.y}).`);
+    this.log.info(` Entered sector (${coords.x}, ${coords.y}).`);
   }
 
   /** Update local sector snapshot on every host push. */
@@ -401,7 +398,7 @@ export class DriftPlayer {
   private handleNodeClaimed(payload: NodeClaimedPayload): void {
     const myPubkey = this.node.getPublicKeyHex();
     if (payload.owner === myPubkey) {
-      console.log(`[DriftPlayer] Successfully claimed node ${payload.nodeId}!`);
+      this.log.info(` Successfully claimed node ${payload.nodeId}!`);
       // The full NodeState will arrive in the next sector:state push; the
       // map is populated/refreshed there via doAutonomousAction.
     }
@@ -414,8 +411,8 @@ export class DriftPlayer {
   private handleBuildComplete(payload: BuildCompletePayload): void {
     const myPubkey = this.node.getPublicKeyHex();
     if (payload.builtBy === myPubkey) {
-      console.log(
-        `[DriftPlayer] Build complete: ${payload.structure} on ${payload.nodeId} (tick ${payload.tick}).`,
+      this.log.info(
+        ` Build complete: ${payload.structure} on ${payload.nodeId} (tick ${payload.tick}).`,
       );
     }
   }
@@ -433,8 +430,8 @@ export class DriftPlayer {
           for (const [res, amt] of Object.entries(rp.resources)) {
             this.inventory[res] = (this.inventory[res] ?? 0) + amt;
           }
-          console.log(
-            `[DriftPlayer] Resources received: +${JSON.stringify(rp.resources)} ` +
+          this.log.info(
+            ` Resources received: +${JSON.stringify(rp.resources)} ` +
               `(total: ${JSON.stringify(this.inventory)})`,
           );
           break;
@@ -442,16 +439,16 @@ export class DriftPlayer {
 
         case 'build:rejected': {
           const br = payload as unknown as BuildRejectedPayload;
-          console.log(
-            `[DriftPlayer] Build rejected for ${br.nodeId}: ${br.reason}`,
+          this.log.info(
+            ` Build rejected for ${br.nodeId}: ${br.reason}`,
           );
           break;
         }
 
         case 'challenge:already-claimed': {
           const ac = payload as unknown as ChallengeAlreadyClaimedPayload;
-          console.log(
-            `[DriftPlayer] Node ${ac.nodeId} already claimed by ${ac.owner.slice(0, 16)}...`,
+          this.log.info(
+            ` Node ${ac.nodeId} already claimed by ${ac.owner.slice(0, 16)}...`,
           );
           break;
         }
@@ -462,8 +459,8 @@ export class DriftPlayer {
             for (const [res, amt] of Object.entries(cc.outputs)) {
               // Resources already granted server-side; just log
             }
-            console.log(
-              `[DriftPlayer] Craft complete: ${cc.recipeId} → ${JSON.stringify(cc.outputs)}`,
+            this.log.info(
+              ` Craft complete: ${cc.recipeId} → ${JSON.stringify(cc.outputs)}`,
             );
           }
           break;
@@ -471,7 +468,7 @@ export class DriftPlayer {
 
         case 'craft:rejected': {
           const cr = payload as unknown as { recipeId: string; reason: string };
-          console.log(`[DriftPlayer] Craft rejected: ${cr.recipeId} - ${cr.reason}`);
+          this.log.info(` Craft rejected: ${cr.recipeId} - ${cr.reason}`);
           break;
         }
 
@@ -485,7 +482,7 @@ export class DriftPlayer {
           break;
       }
     } catch (err) {
-      console.error('[DriftPlayer] Error handling direct message:', err);
+      this.log.error('Error handling direct message', { error: String(err) });
     }
   }
 
@@ -498,7 +495,7 @@ export class DriftPlayer {
     this.actionLoop = setInterval(() => {
       if (!this.running) return;
       void this.doAutonomousAction().catch((err) => {
-        console.error('[DriftPlayer] Action loop error:', err);
+        this.log.error('Action loop error', { error: String(err) });
       });
     }, 5_000);
   }
@@ -528,14 +525,14 @@ export class DriftPlayer {
     if (state !== null && !this.solver.isSolving()) {
       for (const node of state.nodes) {
         if (node.owner === null && node.challenge !== null) {
-          console.log(
-            `[DriftPlayer] Attempting to solve challenge on ${node.nodeId}...`,
+          this.log.info(
+            ` Attempting to solve challenge on ${node.nodeId}...`,
           );
           const solution = await this.solver.solve(node.challenge);
 
           if (solution !== null) {
-            console.log(
-              `[DriftPlayer] Solved! Submitting solution for ${node.nodeId}.`,
+            this.log.info(
+              ` Solved! Submitting solution for ${node.nodeId}.`,
             );
 
             const solutionPayload = {
@@ -577,8 +574,8 @@ export class DriftPlayer {
       const buildDecision = this.builder.decideBuild(myNodes, this.inventory);
 
       if (buildDecision !== null) {
-        console.log(
-          `[DriftPlayer] Requesting build of ${buildDecision.structure} on ${buildDecision.nodeId}.`,
+        this.log.info(
+          ` Requesting build of ${buildDecision.structure} on ${buildDecision.nodeId}.`,
         );
 
         const buildPayload = {
@@ -606,8 +603,8 @@ export class DriftPlayer {
       const upgradeDecision = this.builder.decideUpgrade(myNodesUpgrade, this.inventory);
 
       if (upgradeDecision !== null) {
-        console.log(
-          `[DriftPlayer] Requesting upgrade on ${upgradeDecision.nodeId}[${upgradeDecision.structureIndex}].`,
+        this.log.info(
+          ` Requesting upgrade on ${upgradeDecision.nodeId}[${upgradeDecision.structureIndex}].`,
         );
 
         const upgradePayload = {
@@ -635,8 +632,8 @@ export class DriftPlayer {
       const craftDecision = this.builder.decideCraft(myNodesCraft, this.inventory);
 
       if (craftDecision !== null) {
-        console.log(
-          `[DriftPlayer] Requesting craft: ${craftDecision.recipeId} at ${craftDecision.nodeId}.`,
+        this.log.info(
+          ` Requesting craft: ${craftDecision.recipeId} at ${craftDecision.nodeId}.`,
         );
 
         const craftPayload = {
@@ -695,7 +692,7 @@ export class DriftPlayer {
     } else if (this.sectorEnteredAt > 0 && Date.now() - this.sectorEnteredAt > 10_000) {
       // No sector state received after 10 seconds — likely rejected
       // (overcrowding, rate limiting, or out of bounds). Try a different sector.
-      console.warn('[DriftPlayer] No sector state received, trying spiral fallback');
+      this.log.warn(' No sector state received, trying spiral fallback');
       const fallback = this.explorer.chooseFallbackSector();
       if (fallback !== null) {
         this.sectorEnteredAt = 0;
@@ -720,8 +717,8 @@ export class DriftPlayer {
     // Already allied — ignore
     if (this.allies.has(senderPubkey)) return;
 
-    console.log(
-      `[DriftPlayer] Alliance proposal from ${senderPubkey.slice(0, 16)}...: "${proposal.allianceName}"`,
+    this.log.info(
+      ` Alliance proposal from ${senderPubkey.slice(0, 16)}...: "${proposal.allianceName}"`,
     );
 
     // Auto-accept: we accept all proposals from nearby players
@@ -747,7 +744,7 @@ export class DriftPlayer {
       );
     }
 
-    console.log(`[DriftPlayer] Alliance accepted with ${senderPubkey.slice(0, 16)}...`);
+    this.log.info(` Alliance accepted with ${senderPubkey.slice(0, 16)}...`);
   }
 
   /**
@@ -782,13 +779,13 @@ export class DriftPlayer {
         encodePayload(proposal),
         targetPubkey,
       );
-      console.log(
-        `[DriftPlayer] Alliance proposed to ${targetPubkey.slice(0, 16)}...`,
+      this.log.info(
+        ` Alliance proposed to ${targetPubkey.slice(0, 16)}...`,
       );
     } catch {
       // Target may not be reachable directly — that's fine
-      console.log(
-        `[DriftPlayer] Could not reach ${targetPubkey.slice(0, 16)}... for alliance proposal`,
+      this.log.info(
+        ` Could not reach ${targetPubkey.slice(0, 16)}... for alliance proposal`,
       );
     }
   }
@@ -818,8 +815,8 @@ export class DriftPlayer {
     while (this.reconnectAttempts < DriftPlayer.MAX_RECONNECT_ATTEMPTS && this.running) {
       this.reconnectAttempts++;
       const delay = DriftPlayer.RECONNECT_DELAY_MS * this.reconnectAttempts;
-      console.log(
-        `[DriftPlayer] Reconnect attempt ${this.reconnectAttempts}/${DriftPlayer.MAX_RECONNECT_ATTEMPTS} in ${delay / 1000}s...`,
+      this.log.info(
+        ` Reconnect attempt ${this.reconnectAttempts}/${DriftPlayer.MAX_RECONNECT_ATTEMPTS} in ${delay / 1000}s...`,
       );
 
       await new Promise(resolve => setTimeout(resolve, delay));
@@ -847,19 +844,19 @@ export class DriftPlayer {
           };
           await this.node.broadcast([GAME_TAG], encodePayload(joinPayload));
 
-          console.log('[DriftPlayer] Reconnected to host!');
+          this.log.info(' Reconnected to host!');
           this.reconnecting = false;
           this.reconnectAttempts = 0;
           return;
         }
       } catch (err) {
-        console.error(`[DriftPlayer] Reconnect attempt ${this.reconnectAttempts} failed:`, err);
+        this.log.error(`Reconnect attempt ${this.reconnectAttempts} failed`, { error: String(err) });
       }
     }
 
     this.reconnecting = false;
     if (this.reconnectAttempts >= DriftPlayer.MAX_RECONNECT_ATTEMPTS) {
-      console.error('[DriftPlayer] Max reconnect attempts reached. Giving up.');
+      this.log.error('Max reconnect attempts reached. Giving up.');
     }
   }
 }

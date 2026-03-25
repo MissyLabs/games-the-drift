@@ -16,6 +16,7 @@
 import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
 import { DmValidator } from './dm-validator.js';
 import { AllianceManager } from './alliance-manager.js';
+import { Logger } from '../shared/logger.js';
 import type {
   PlayerState,
   SectorState,
@@ -139,6 +140,7 @@ export class DriftHost {
   // -------------------------------------------------------------------------
 
   private readonly node: MagicNode;
+  private readonly log: Logger;
 
   // -------------------------------------------------------------------------
   // Sub-systems (initialised in start())
@@ -203,6 +205,7 @@ export class DriftHost {
     this.exploreRadius = options.exploreRadius ?? 0;
     this.persistence = new StatePersistence(options.dataDir ?? './data/host');
     this.dmValidator = new DmValidator();
+    this.log = new Logger({ component: 'DriftHost' });
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) => {
@@ -214,7 +217,7 @@ export class DriftHost {
         );
       },
       onPeerConnected: (peerId: string) => {
-        console.log(`[DriftHost] Peer connected: ${peerId}`);
+        this.log.info(` Peer connected: ${peerId}`);
       },
       onPeerDisconnected: (peerId: string) => {
         this.handlePeerDisconnect(peerId);
@@ -246,7 +249,7 @@ export class DriftHost {
    * the service, commit the seed to the ledger, and begin the tick loop.
    */
   async start(): Promise<void> {
-    console.log('[DriftHost] Starting...');
+    this.log.info(' Starting...');
 
     await this.node.start();
 
@@ -267,7 +270,7 @@ export class DriftHost {
     // Attempt to restore state from a previous crash.
     const snapshot = await this.persistence.load();
     if (snapshot && snapshot.seed === this.seed) {
-      console.log(`[DriftHost] Restoring from snapshot (tick ${snapshot.currentTick})`);
+      this.log.info(` Restoring from snapshot (tick ${snapshot.currentTick})`);
       this.currentTick = snapshot.currentTick;
 
       // Restore sectors from snapshot
@@ -384,14 +387,14 @@ export class DriftHost {
           );
         }
       } catch (err) {
-        console.error('[DriftHost] Error handling game tag message:', err);
+        this.log.error('Error handling game tag message', { error: String(err) });
       }
     });
 
     // Wait briefly for network peers before broadcasting the world init.
-    console.log('[DriftHost] Waiting for network peers...');
+    this.log.info(' Waiting for network peers...');
     const peers = await this.node.waitForPeers(1, 10_000);
-    console.log(`[DriftHost] Connected to ${peers} peer(s)`);
+    this.log.info(` Connected to ${peers} peer(s)`);
 
     await this.broadcastWorldInit();
 
@@ -405,11 +408,11 @@ export class DriftHost {
       this.seed, GRID_SIZE, this.tickInterval, this.currentTick,
     );
 
-    console.log(
-      `[DriftHost] Game active! Seed: ${this.seed.slice(0, 16)}...`,
+    this.log.info(
+      ` Game active! Seed: ${this.seed.slice(0, 16)}...`,
     );
-    console.log(
-      `[DriftHost] Grid: ${GRID_SIZE}x${GRID_SIZE}, Tick: ${this.tickInterval}ms`,
+    this.log.info(
+      ` Grid: ${GRID_SIZE}x${GRID_SIZE}, Tick: ${this.tickInterval}ms`,
     );
   }
 
@@ -418,7 +421,7 @@ export class DriftHost {
    * the Leyline node.
    */
   async stop(): Promise<void> {
-    console.log('[DriftHost] Stopping...');
+    this.log.info(' Stopping...');
     this.gameState = 'stopped';
 
     if (this.tickTimer !== null) {
@@ -452,7 +455,7 @@ export class DriftHost {
     }
 
     await this.node.stop();
-    console.log('[DriftHost] Stopped.');
+    this.log.info(' Stopped.');
   }
 
   // -------------------------------------------------------------------------
@@ -613,7 +616,7 @@ export class DriftHost {
     );
 
     await this.node.broadcast([GAME_TAG], encodePayload(worldInit));
-    console.log('[DriftHost] World init broadcast');
+    this.log.info(' World init broadcast');
   }
 
   // -------------------------------------------------------------------------
@@ -638,7 +641,7 @@ export class DriftHost {
     const now = Date.now();
     const lastJoin = this.lastJoinTime.get(pubkey) ?? 0;
     if (now - lastJoin < JOIN_COOLDOWN_MS) {
-      console.warn(`[DriftHost] Join rate limited for ${pubkey.slice(0, 16)}...`);
+      this.log.warn(` Join rate limited for ${pubkey.slice(0, 16)}...`);
       return;
     }
     this.lastJoinTime.set(pubkey, now);
@@ -648,10 +651,9 @@ export class DriftHost {
       const existing = this.players.get(pubkey)!;
       existing.peerId = payload.playerPeerId;
       existing.lastSeenTick = this.currentTick;
-      console.log(
-        `[DriftHost] Player reconnected: ${pubkey.slice(0, 16)}... ` +
-          `(inventory: ${JSON.stringify(existing.inventory)}, ` +
-          `nodes: ${existing.nodesOwned.size})`,
+      this.log.info(
+        `Player reconnected: ${pubkey.slice(0, 16)}...`,
+        { inventory: existing.inventory, nodes: existing.nodesOwned.size },
       );
 
       // Re-trust and re-send world state
@@ -684,8 +686,8 @@ export class DriftHost {
     };
 
     this.players.set(pubkey, player);
-    console.log(
-      `[DriftHost] Player joined: ${pubkey.slice(0, 16)}... ` +
+    this.log.info(
+      ` Player joined: ${pubkey.slice(0, 16)}... ` +
         `(${this.players.size} total)`,
     );
 
@@ -714,7 +716,7 @@ export class DriftHost {
     player.subscribedSectors.clear();
     player.lastSeenTick = 0; // Will trigger decay on next threshold check
 
-    console.log(`[DriftHost] Player left: ${pubkey.slice(0, 16)}...`);
+    this.log.info(` Player left: ${pubkey.slice(0, 16)}...`);
 
     // Publish spectator event
     const score = this.getPlayerScore(pubkey);
@@ -742,7 +744,7 @@ export class DriftHost {
       const result = await this.dmValidator.validate(envelope.payload, senderPubkey);
       if (!result.valid) {
         if (result.reason !== 'duplicate') {
-          console.warn(`[DriftHost] DM rejected from ${senderPubkey.slice(0, 16)}...: ${result.reason}`);
+          this.log.warn(` DM rejected from ${senderPubkey.slice(0, 16)}...: ${result.reason}`);
         }
         return;
       }
@@ -752,7 +754,7 @@ export class DriftHost {
       // Security: verify sender is a registered player (except for sector:enter
       // which can come from freshly-joined players still being processed)
       if (payload.type !== 'sector:enter' && !this.players.has(senderPubkey)) {
-        console.warn(`[DriftHost] DM from unregistered player: ${senderPubkey.slice(0, 16)}...`);
+        this.log.warn(` DM from unregistered player: ${senderPubkey.slice(0, 16)}...`);
         return;
       }
 
@@ -761,7 +763,7 @@ export class DriftHost {
           // Verify claimed solver matches envelope sender
           const solPayload = payload as unknown as ChallengeSolutionPayload;
           if (solPayload.solverPubkeyHex && solPayload.solverPubkeyHex !== senderPubkey) {
-            console.warn(`[DriftHost] Solver pubkey mismatch: claimed ${solPayload.solverPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
+            this.log.warn(` Solver pubkey mismatch: claimed ${solPayload.solverPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
 
             return;
           }
@@ -777,7 +779,7 @@ export class DriftHost {
           // Verify claimed builder matches envelope sender
           const buildPayload = payload as unknown as BuildRequestPayload;
           if (buildPayload.builderPubkeyHex && buildPayload.builderPubkeyHex !== senderPubkey) {
-            console.warn(`[DriftHost] Builder pubkey mismatch: claimed ${buildPayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
+            this.log.warn(` Builder pubkey mismatch: claimed ${buildPayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
 
             return;
           }
@@ -793,7 +795,7 @@ export class DriftHost {
           const enterPayload = payload as unknown as SectorEnterPayload;
           // Verify claimed player matches envelope sender
           if (enterPayload.playerPubkeyHex && enterPayload.playerPubkeyHex !== senderPubkey) {
-            console.warn(`[DriftHost] Sector enter pubkey mismatch`);
+            this.log.warn(` Sector enter pubkey mismatch`);
             return;
           }
           this.handleSectorEnter(
@@ -836,7 +838,7 @@ export class DriftHost {
         case 'craft:request': {
           const craftPayload = payload as unknown as CraftRequestPayload;
           if (craftPayload.crafterPubkeyHex && craftPayload.crafterPubkeyHex !== senderPubkey) {
-            console.warn(`[DriftHost] Crafter pubkey mismatch`);
+            this.log.warn(` Crafter pubkey mismatch`);
 
             return;
           }
@@ -849,10 +851,10 @@ export class DriftHost {
         }
 
         default:
-          console.warn(`[DriftHost] Unknown DM type: ${payload.type}`);
+          this.log.warn(` Unknown DM type: ${payload.type}`);
       }
     } catch (err) {
-      console.error('[DriftHost] Error handling DM:', err);
+      this.log.error('Error handling DM', { error: String(err) });
     }
   }
 
@@ -888,7 +890,7 @@ export class DriftHost {
     const proposer = payload.proposerPubkeyHex;
 
     if (!this.players.has(accepter) || !this.players.has(proposer)) {
-      console.warn('[DriftHost] Alliance accept: one or both players not found');
+      this.log.warn(' Alliance accept: one or both players not found');
       return;
     }
 
@@ -896,7 +898,7 @@ export class DriftHost {
       proposer, accepter, payload.allianceName, payload.terms, this.currentTick,
     );
     if (!result.success) {
-      console.warn(`[DriftHost] Alliance rejected: ${result.error}`);
+      this.log.warn(` Alliance rejected: ${result.error}`);
       return;
     }
 
@@ -937,7 +939,7 @@ export class DriftHost {
       alliance.name, alliance.members, sectorsCovered.size, this.currentTick,
     );
 
-    console.log(`[DriftHost] Alliance "${alliance.name}" formed: ${alliance.members.map(m => m.slice(0, 8)).join(', ')}`);
+    this.log.info(` Alliance "${alliance.name}" formed: ${alliance.members.map(m => m.slice(0, 8)).join(', ')}`);
   }
 
   /**
@@ -950,15 +952,15 @@ export class DriftHost {
   ): Promise<void> {
     const result = this.allianceManager.leaveAlliance(senderPubkey, payload.allianceName);
     if (!result) {
-      console.warn(`[DriftHost] Alliance leave: player not in "${payload.allianceName}"`);
+      this.log.warn(` Alliance leave: player not in "${payload.allianceName}"`);
       return;
     }
 
     const { alliance, dissolved } = result;
     if (dissolved) {
-      console.log(`[DriftHost] Alliance "${alliance.name}" dissolved (${senderPubkey.slice(0, 8)}... left)`);
+      this.log.info(` Alliance "${alliance.name}" dissolved (${senderPubkey.slice(0, 8)}... left)`);
     } else {
-      console.log(`[DriftHost] ${senderPubkey.slice(0, 8)}... left alliance "${alliance.name}"`);
+      this.log.info(` ${senderPubkey.slice(0, 8)}... left alliance "${alliance.name}"`);
     }
 
     // Record on ledger
@@ -1062,7 +1064,7 @@ export class DriftHost {
       senderPubkey, payload.recipientPubkeyHex, payload.resources, this.currentTick,
     );
 
-    console.log(`[DriftHost] Resource transfer: ${senderPubkey.slice(0, 8)}... -> ${payload.recipientPubkeyHex.slice(0, 8)}...`);
+    this.log.info(` Resource transfer: ${senderPubkey.slice(0, 8)}... -> ${payload.recipientPubkeyHex.slice(0, 8)}...`);
   }
 
   // -------------------------------------------------------------------------
@@ -1180,8 +1182,8 @@ export class DriftHost {
       totalClaims,
     );
 
-    console.log(
-      `[DriftHost] Node ${payload.nodeId} claimed by ` +
+    this.log.info(
+      ` Node ${payload.nodeId} claimed by ` +
         `${claimerPubkey.slice(0, 16)}...`,
     );
   }
@@ -1255,8 +1257,8 @@ export class DriftHost {
       player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
     }
 
-    console.log(
-      `[DriftHost] Build started on ${payload.nodeId} by ` +
+    this.log.info(
+      ` Build started on ${payload.nodeId} by ` +
         `${builderPubkey.slice(0, 16)}...`,
     );
   }
@@ -1311,8 +1313,8 @@ export class DriftHost {
       player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
     }
 
-    console.log(
-      `[DriftHost] Upgrade started on ${payload.nodeId}[${payload.structureIndex}] by ${builderPubkey.slice(0, 16)}...`,
+    this.log.info(
+      ` Upgrade started on ${payload.nodeId}[${payload.structureIndex}] by ${builderPubkey.slice(0, 16)}...`,
     );
   }
 
@@ -1346,8 +1348,8 @@ export class DriftHost {
       return;
     }
 
-    console.log(
-      `[DriftHost] Craft started: ${payload.recipeId} at ${payload.nodeId} ` +
+    this.log.info(
+      ` Craft started: ${payload.recipeId} at ${payload.nodeId} ` +
         `by ${crafterPubkey.slice(0, 16)}...`,
     );
   }
@@ -1374,7 +1376,7 @@ export class DriftHost {
     const now = Date.now();
     const lastEnter = this.lastSectorEnterTime.get(playerPubkey) ?? 0;
     if (now - lastEnter < SECTOR_ENTER_COOLDOWN_MS) {
-      console.warn(`[DriftHost] Sector enter rate limited for ${playerPubkey.slice(0, 16)}...`);
+      this.log.warn(` Sector enter rate limited for ${playerPubkey.slice(0, 16)}...`);
       return;
     }
     this.lastSectorEnterTime.set(playerPubkey, now);
@@ -1382,7 +1384,7 @@ export class DriftHost {
     // Verify the sector is within explorable bounds
     const sectorState = this.sectorManager.getSector(sector);
     if (!sectorState) {
-      console.warn(`[DriftHost] Sector ${sector.x},${sector.y} out of bounds`);
+      this.log.warn(` Sector ${sector.x},${sector.y} out of bounds`);
       return;
     }
 
@@ -1392,7 +1394,7 @@ export class DriftHost {
     if (!player.subscribedSectors.has(key)) {
       const playersInSector = this.countActiveBotsInSector(key);
       if (playersInSector >= MAX_PLAYERS_PER_SECTOR) {
-        console.warn(`[DriftHost] Sector ${key} full (${playersInSector}/${MAX_PLAYERS_PER_SECTOR}), rejecting ${playerPubkey.slice(0, 16)}...`);
+        this.log.warn(` Sector ${key} full (${playersInSector}/${MAX_PLAYERS_PER_SECTOR}), rejecting ${playerPubkey.slice(0, 16)}...`);
         return;
       }
     }
@@ -1472,9 +1474,9 @@ export class DriftHost {
     // Find the player by their peerId
     for (const [pubkey, player] of this.players) {
       if (player.peerId === peerId) {
-        console.log(
-          `[DriftHost] Player disconnected: ${pubkey.slice(0, 16)}... ` +
-            `(${player.nodesOwned.size} nodes, ${player.subscribedSectors.size} sectors)`,
+        this.log.info(
+          `Player disconnected: ${pubkey.slice(0, 16)}...`,
+          { nodes: player.nodesOwned.size, sectors: player.subscribedSectors.size },
         );
 
         // Publish disconnect to spectators
@@ -1496,7 +1498,7 @@ export class DriftHost {
               player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
             }
             this.sectorManager.getBuildQueue().delete(nodeId);
-            console.log(`[DriftHost] Cancelled build on ${nodeId} for disconnected player`);
+            this.log.info(` Cancelled build on ${nodeId} for disconnected player`);
           }
         }
 
@@ -1510,7 +1512,7 @@ export class DriftHost {
               }
             }
             this.tickProcessor.getCraftQueue().delete(key);
-            console.log(`[DriftHost] Cancelled craft ${job.recipeId} for disconnected player`);
+            this.log.info(` Cancelled craft ${job.recipeId} for disconnected player`);
           }
         }
 
@@ -1532,8 +1534,8 @@ export class DriftHost {
       void this.processTick();
     }, this.tickInterval);
 
-    console.log(
-      `[DriftHost] Tick loop started (${this.tickInterval}ms interval)`,
+    this.log.info(
+      ` Tick loop started (${this.tickInterval}ms interval)`,
     );
   }
 
@@ -1554,7 +1556,7 @@ export class DriftHost {
 
     // Prevent overlapping ticks if processing exceeds the tick interval.
     if (this.tickProcessing) {
-      console.warn('[DriftHost] Tick skipped — previous tick still processing');
+      this.log.warn(' Tick skipped — previous tick still processing');
       return;
     }
     this.tickProcessing = true;
@@ -1577,7 +1579,7 @@ export class DriftHost {
     await this.node
       .broadcast([GAME_TAG], encodePayload(createTickUpdate(this.currentTick)))
       .catch((err: unknown) =>
-        console.error('[DriftHost] tick:update broadcast failed:', err),
+        this.log.error('tick:update broadcast failed'),
       );
 
     // --- Core game processing ---
@@ -1597,9 +1599,8 @@ export class DriftHost {
       await this.node
         .sendDirect(player.peerId, encodePayload(resourceMsg), pubkey)
         .catch((err: unknown) =>
-          console.error(
-            `[DriftHost] Failed to send resource DM to ${pubkey.slice(0, 16)}...:`,
-            err,
+          this.log.error(
+            `Failed to send resource DM to ${pubkey.slice(0, 16)}...`,
           ),
         );
     }
@@ -1673,10 +1674,7 @@ export class DriftHost {
       await this.node
         .broadcast([tag], encodePayload(completeEvent))
         .catch((err: unknown) =>
-          console.error(
-            '[DriftHost] build:complete broadcast failed:',
-            err,
-          ),
+          this.log.error('build:complete broadcast failed'),
         );
 
       // Persist the build record.
@@ -1742,7 +1740,7 @@ export class DriftHost {
         recipe.id, job.nodeId, coords, job.crafterPubkey, recipe.outputs, this.currentTick,
       );
       await this.node.broadcast([tag], encodePayload(craftEvent)).catch((err: unknown) =>
-        console.error('[DriftHost] craft:complete broadcast failed:', err),
+        this.log.error('craft:complete broadcast failed'),
       );
 
       // Notify crafter via DM about the outputs
@@ -1752,8 +1750,8 @@ export class DriftHost {
           player.peerId,
           encodePayload(craftEvent),
           job.crafterPubkey,
-        ).catch((err: unknown) =>
-          console.error(`[DriftHost] Failed to send craft DM to ${job.crafterPubkey.slice(0, 16)}...:`, err),
+        ).catch(() =>
+          this.log.error(`Failed to send craft DM to ${job.crafterPubkey.slice(0, 16)}...`),
         );
       }
 
@@ -1779,7 +1777,7 @@ export class DriftHost {
         job.crafterPubkey, recipe.outputs, this.currentTick,
       );
 
-      console.log(`[DriftHost] Craft complete: ${recipe.name} by ${job.crafterPubkey.slice(0, 16)}...`);
+      this.log.info(` Craft complete: ${recipe.name} by ${job.crafterPubkey.slice(0, 16)}...`);
     }
 
     // --- Re-broadcast sector state for all subscribed sectors ---
@@ -1804,7 +1802,7 @@ export class DriftHost {
         event,
         tick: this.currentTick,
       }));
-      console.log(`[DriftHost] Sector event: ${event.type} in sector ${sectorKey}`);
+      this.log.info(` Sector event: ${event.type} in sector ${sectorKey}`);
 
       // Publish to spectator feed
       await this.spectator.sectorEvent(
@@ -1818,7 +1816,7 @@ export class DriftHost {
     // --- Expire alliances ---
     const expired = this.allianceManager.expireAlliances(this.currentTick);
     for (const name of expired) {
-      console.log(`[DriftHost] Alliance "${name}" expired at tick ${this.currentTick}`);
+      this.log.info(` Alliance "${name}" expired at tick ${this.currentTick}`);
     }
 
     // --- Periodic map overview and leaderboard (every 5 ticks) ---
@@ -1834,12 +1832,11 @@ export class DriftHost {
     }
 
     if (this.currentTick % 10 === 0) {
-      console.log(
-        `[DriftHost] Tick ${this.currentTick} | ` +
-          `Players: ${this.players.size} | ` +
-          `Nodes claimed: ${this.countClaimedNodes()} | ` +
-          `Alliances: ${this.allianceManager.size}`,
-      );
+      this.log.info(`Tick ${this.currentTick}`, {
+        players: this.players.size,
+        nodesClaimed: this.countClaimedNodes(),
+        alliances: this.allianceManager.size,
+      });
     }
   }
 
@@ -2014,7 +2011,7 @@ export class DriftHost {
     }
 
     if (cleaned > 0) {
-      console.log(`[DriftHost] Long-session cleanup: pruned ${cleaned} stale map entries`);
+      this.log.info(` Long-session cleanup: pruned ${cleaned} stale map entries`);
     }
   }
 
@@ -2022,7 +2019,7 @@ export class DriftHost {
     try {
       await this.node.submitToSharedLedger(encodePayload(entry));
     } catch (err) {
-      console.error('[DriftHost] Ledger write error:', err);
+      this.log.error('Ledger write error', { error: String(err) });
     }
   }
 
