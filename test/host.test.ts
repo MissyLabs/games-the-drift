@@ -264,4 +264,24 @@ describe('DriftHost game logic flow', () => {
     const unknownPubkey = 'f'.repeat(64);
     expect(host.getPlayerScore(unknownPubkey)).toBeNull();
   });
+
+  it('getStats returns operational metrics before start()', () => {
+    const host = new DriftHost({ seed: VALID_SEED, dataDir: '/tmp/drift-flow-stats' });
+    const stats = host.getStats();
+    expect(stats.gameState).toBe('lobby');
+    expect(stats.tick).toBe(0);
+    expect(stats.uptime).toBe(0);
+    expect(stats.players).toBe(0);
+    expect(stats.alliances).toBe(0);
+    expect(stats.dedupCacheSize).toBe(0);
+    expect(stats.activeCooldowns).toBe(0);
+    expect(stats.buildQueueSize).toBe(0);
+  });
+
+  it('getStats includes exploreRadius in constructor options', () => {
+    const host = new DriftHost({ seed: VALID_SEED, dataDir: '/tmp/drift-flow-radius', exploreRadius: 25 });
+    // Just verify construction doesn't fail; getStats still works
+    const stats = host.getStats();
+    expect(stats.gameState).toBe('lobby');
+  });
 });

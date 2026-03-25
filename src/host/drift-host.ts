@@ -83,6 +83,22 @@ import { calculateScore, type ScoreInput } from '../shared/scoring.js';
 // ---------------------------------------------------------------------------
 
 /** Configuration options accepted by the {@link DriftHost} constructor. */
+/** Operational metrics snapshot from the host. */
+export interface HostStats {
+  gameState: GameState;
+  tick: number;
+  uptime: number;
+  players: number;
+  sectors: number;
+  totalNodes: number;
+  claimedNodes: number;
+  totalStructures: number;
+  alliances: number;
+  dedupCacheSize: number;
+  activeCooldowns: number;
+  buildQueueSize: number;
+}
+
 export interface DriftHostOptions {
   /** Hex world seed.  A random seed is generated when omitted. */
   seed?: string;
@@ -143,6 +159,7 @@ export class DriftHost {
   private readonly exploreRadius: number;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private gameState: GameState = 'lobby';
+  private startTime = 0;
 
   private readonly persistence: StatePersistence;
   private saveTimer: ReturnType<typeof setInterval> | null = null;
@@ -358,6 +375,7 @@ export class DriftHost {
 
     // Transition to active and start ticking.
     this.gameState = 'active';
+    this.startTime = Date.now();
     this.startTickLoop();
 
     // Publish game:started spectator event
@@ -502,6 +520,45 @@ export class DriftHost {
       coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
       resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
     });
+  }
+
+  /**
+   * Return a snapshot of operational metrics for diagnostics and monitoring.
+   */
+  getStats(): HostStats {
+    let sectors = 0;
+    let totalNodes = 0;
+    let claimedNodes = 0;
+    let totalStructures = 0;
+    let buildQueueSize = 0;
+
+    if (this.sectorManager) {
+      const sectorMap = this.sectorManager.getAllSectors();
+      sectors = sectorMap.size;
+      for (const sector of sectorMap.values()) {
+        totalNodes += sector.nodes.length;
+        for (const node of sector.nodes) {
+          if (node.owner !== null) claimedNodes++;
+          totalStructures += node.structures.length;
+        }
+      }
+      buildQueueSize = this.sectorManager.getBuildQueue().size;
+    }
+
+    return {
+      gameState: this.gameState,
+      tick: this.currentTick,
+      uptime: this.startTime > 0 ? Date.now() - this.startTime : 0,
+      players: this.players.size,
+      sectors,
+      totalNodes,
+      claimedNodes,
+      totalStructures,
+      alliances: this.alliances.size,
+      dedupCacheSize: this.dedupCache.size,
+      activeCooldowns: this.cooldowns.size,
+      buildQueueSize,
+    };
   }
 
   // -------------------------------------------------------------------------
