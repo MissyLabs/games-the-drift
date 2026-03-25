@@ -34,12 +34,20 @@
    - Cooldown isolation, 30-player alliance scaling, mass expiry
    - 500-tick rapid processing with timing assertion
 
-6. **Test expansion**: 661 → 713 tests (+52)
+6. **First-sector-entries scoring fix**:
+   - Exploration scoring had `firstSectorEntries` hardcoded to 0
+   - Added `sectorFirstEntrant` map tracking who entered each sector first
+   - Persistence support for crash recovery
+   - +2 exploration bonus now correctly awarded
+
+7. **Test expansion**: 661 → 720 tests (+59)
    - 11 DmValidator tests
    - 19 AllianceManager tests
    - 4 challenge rotation tests
+   - 5 challenge rotation edge case tests
    - 10 stress/load tests
    - 8 Logger tests
+   - 2 first-sector-entries scoring tests
 
 ### Completed Components
 
@@ -123,9 +131,9 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 713/713 passing (38 test files)
+- Tests: 720/720 passing (39 test files)
 - Leyline SDK: built and integrated
-- Commits: 99 on master
+- Commits: 104 on master
 - Source: 21 files, ~7,600 lines
 - Tests: 38 files, ~10,700 lines
 
