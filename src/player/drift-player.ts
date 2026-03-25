@@ -9,22 +9,17 @@
  *   1. `start()` - boots MagicNode, waits for peers, discovers host, sends join.
  *   2. Action loop fires every 5 s: solve challenge → build → explore.
  *   3. `stop()` - cancels the action loop, shuts MagicNode down cleanly.
+ *
+ * Message handling is delegated to {@link PlayerMessageHandler}.
+ * The autonomous decision cycle is delegated to {@link PlayerActionEngine}.
  */
 
 import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
 import type {
   Coords,
-  WorldInitPayload,
-  SectorStatePayload,
-  NodeClaimedPayload,
-  BuildCompletePayload,
-  ResourceProducedPayload,
-  BuildRejectedPayload,
-  ChallengeAlreadyClaimedPayload,
-  AllianceProposePayload,
-  AllianceTerms,
   NodeState,
   ResourceInventory,
+  SectorStatePayload,
   GameConfig,
 } from '../shared/types.js';
 import { GAME_TAG, sectorTag } from '../shared/constants.js';
@@ -33,6 +28,8 @@ import { encodePayload, decodePayload, createSectorEnter } from '../shared/messa
 import { Explorer } from './explorer.js';
 import { Solver } from './solver.js';
 import { Builder } from './builder.js';
+import { PlayerMessageHandler } from './player-message-handler.js';
+import { PlayerActionEngine } from './player-action-engine.js';
 
 // ---------------------------------------------------------------------------
 // Public option types
@@ -66,33 +63,37 @@ export class DriftPlayer {
   private readonly solver: Solver;
   private readonly builder: Builder;
 
+  // --- Extracted modules ---
+  private readonly messageHandler: PlayerMessageHandler;
+  private readonly actionEngine: PlayerActionEngine;
+
   // --- Game state ---
-  private hostPeerId: string | null = null;
-  private hostPubkeyHex: string | null = null;
-  private worldSeed: string | null = null;
-  private gameConfig: GameConfig | null = null;
-  private inventory: ResourceInventory = { CRYSTAL: 0 };
+  hostPeerId: string | null = null;
+  hostPubkeyHex: string | null = null;
+  worldSeed: string | null = null;
+  gameConfig: GameConfig | null = null;
+  inventory: ResourceInventory = { CRYSTAL: 0 };
   /** nodeId → NodeState for all nodes the local player currently owns. */
-  private readonly ownedNodes: Map<string, NodeState> = new Map();
+  readonly ownedNodes: Map<string, NodeState> = new Map();
   /** Most recent sector:state payload received from the host. */
-  private currentSectorState: SectorStatePayload | null = null;
+  currentSectorState: SectorStatePayload | null = null;
 
   // --- Alliance state ---
   /** Pubkey hex of players we are allied with. */
-  private readonly allies: Set<string> = new Set();
+  readonly allies: Set<string> = new Set();
   /** Pubkey hex of players we've already proposed to (avoid spam). */
-  private readonly proposedTo: Set<string> = new Set();
+  readonly proposedTo: Set<string> = new Set();
   /** Other player pubkeys observed owning nodes in current sector. */
-  private readonly nearbyPlayers: Set<string> = new Set();
+  readonly nearbyPlayers: Set<string> = new Set();
 
   // --- Loop control ---
-  private running = false;
+  running = false;
   private actionLoop: ReturnType<typeof setInterval> | null = null;
   /** Timestamp when the last sector:enter was sent (for timeout detection). */
-  private sectorEnteredAt = 0;
+  sectorEnteredAt = 0;
 
   /** Whether the player is attempting reconnection. */
-  private reconnecting = false;
+  reconnecting = false;
   /** Number of reconnection attempts since last successful connection. */
   private reconnectAttempts = 0;
   private static readonly MAX_RECONNECT_ATTEMPTS = 5;
@@ -109,7 +110,7 @@ export class DriftPlayer {
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) =>
-        this.handleDirectMessage(envelope),
+        this.messageHandler.handleDirectMessage(envelope),
       onPeerDisconnected: (peerId: string) => {
         if (this.hostPeerId === peerId) {
           this.log.info(' Host disconnected! Will attempt reconnect...');
@@ -126,6 +127,47 @@ export class DriftPlayer {
       },
       events,
     );
+
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const self = this;
+
+    // Build the context object that both extracted modules share.
+    // Getters/setters proxy mutable state back to `this` (via `self`).
+    const ctx = {
+      log: this.log,
+      explorer: this.explorer,
+      solver: this.solver,
+      builder: this.builder,
+      getPublicKeyHex: () => this.node.getPublicKeyHex(),
+      get hostPeerId() { return self.hostPeerId; },
+      set hostPeerId(v: string | null) { self.hostPeerId = v; },
+      get hostPubkeyHex() { return self.hostPubkeyHex; },
+      set hostPubkeyHex(v: string | null) { self.hostPubkeyHex = v; },
+      get worldSeed() { return self.worldSeed; },
+      set worldSeed(v: string | null) { self.worldSeed = v; },
+      get gameConfig() { return self.gameConfig; },
+      set gameConfig(v: GameConfig | null) { self.gameConfig = v; },
+      get inventory() { return self.inventory; },
+      set inventory(v: ResourceInventory) { self.inventory = v; },
+      get currentSectorState() { return self.currentSectorState; },
+      set currentSectorState(v: SectorStatePayload | null) { self.currentSectorState = v; },
+      get sectorEnteredAt() { return self.sectorEnteredAt; },
+      set sectorEnteredAt(v: number) { self.sectorEnteredAt = v; },
+      allies: this.allies,
+      proposedTo: this.proposedTo,
+      nearbyPlayers: this.nearbyPlayers,
+      ownedNodes: this.ownedNodes,
+      get running() { return self.running; },
+      get reconnecting() { return self.reconnecting; },
+      enterSector: (coords: Coords) => this.enterSector(coords),
+      attemptReconnect: () => this.attemptReconnect(),
+      allowAgent: (pubkeyHex: string) => this.node.allowAgent(pubkeyHex),
+      sendDirect: (peerId: string, payload: Uint8Array, pubkeyHex?: string) =>
+        this.node.sendDirect(peerId, payload, pubkeyHex),
+    };
+
+    this.messageHandler = new PlayerMessageHandler(ctx);
+    this.actionEngine = new PlayerActionEngine(ctx);
   }
 
   // ---------------------------------------------------------------------------
@@ -150,18 +192,7 @@ export class DriftPlayer {
     this.node.onTag(GAME_TAG, (msg) => {
       try {
         const payload = decodePayload<{ type: string }>(msg.payload);
-        if (payload.type === 'world:init') {
-          this.handleWorldInit(payload as unknown as WorldInitPayload);
-        } else if (payload.type === 'alliance:formed') {
-          const formed = payload as unknown as { members: string[] };
-          const myPubkey = this.node.getPublicKeyHex();
-          if (formed.members?.includes(myPubkey)) {
-            for (const m of formed.members) {
-              if (m !== myPubkey) this.allies.add(m);
-            }
-            this.log.info(` Alliance formed! Allies: ${this.allies.size}`);
-          }
-        }
+        this.messageHandler.handleGameTagMessage(payload);
       } catch (err) {
         this.log.error('Error handling game tag message', { error: String(err) });
       }
@@ -250,6 +281,26 @@ export class DriftPlayer {
     return this.running;
   }
 
+  /** Get current allies. */
+  getAllies(): Set<string> {
+    return this.allies;
+  }
+
+  /** Whether the player is currently reconnecting. */
+  isReconnecting(): boolean {
+    return this.reconnecting;
+  }
+
+  /** The extracted message handler (exposed for testing). */
+  getMessageHandler(): PlayerMessageHandler {
+    return this.messageHandler;
+  }
+
+  /** The extracted action engine (exposed for testing). */
+  getActionEngine(): PlayerActionEngine {
+    return this.actionEngine;
+  }
+
   // ---------------------------------------------------------------------------
   // Private: host discovery and join
   // ---------------------------------------------------------------------------
@@ -280,10 +331,6 @@ export class DriftPlayer {
       this.log.info('No hosts found via discovery, waiting for world:init broadcast...');
     }
 
-    // Build a minimal join payload.  The host authenticates us via the
-    // Ed25519 signature that MagicNode attaches to every broadcast; we do
-    // not have access to the raw private key here, so we leave the
-    // application-level signature field empty and rely on the transport layer.
     const joinPayload = {
       type: 'player:join' as const,
       playerPeerId: this.node.getFingerprint(),
@@ -297,37 +344,8 @@ export class DriftPlayer {
   }
 
   // ---------------------------------------------------------------------------
-  // Private: game-message handlers
+  // Private: sector entry
   // ---------------------------------------------------------------------------
-
-  /**
-   * Handle a `world:init` payload received from the host.
-   * Idempotent: ignored if the world has already been initialised.
-   */
-  private handleWorldInit(payload: WorldInitPayload): void {
-    if (this.worldSeed !== null) return;
-
-    this.worldSeed = payload.seed;
-    this.gameConfig = payload.config;
-    this.hostPeerId = this.hostPeerId ?? payload.hostPeerId;
-    this.hostPubkeyHex = this.hostPubkeyHex ?? payload.hostPubkeyHex;
-
-    // Trust the host key in case we discovered it here rather than via
-    // service discovery.
-    if (payload.hostPubkeyHex) {
-      // allowAgent is async but fire-and-forget is safe here; the trust
-      // update will be in effect before the next DM arrives.
-      void this.node.allowAgent(payload.hostPubkeyHex);
-    }
-
-    this.log.info(
-      ` World initialised. Seed: ${this.worldSeed.slice(0, 16)}...`,
-    );
-
-    // Begin exploration at the centre of the grid.
-    const startSector = this.explorer.chooseStartingSector();
-    void this.enterSector(startSector);
-  }
 
   /**
    * Subscribe to a sector tag, register event handlers for that sector's
@@ -342,19 +360,7 @@ export class DriftPlayer {
     this.node.onTag(tag, (msg) => {
       try {
         const payload = decodePayload<{ type: string }>(msg.payload);
-        switch (payload.type) {
-          case 'sector:state':
-            this.handleSectorState(payload as unknown as SectorStatePayload);
-            break;
-          case 'node:claimed':
-            this.handleNodeClaimed(payload as unknown as NodeClaimedPayload);
-            break;
-          case 'build:complete':
-            this.handleBuildComplete(payload as unknown as BuildCompletePayload);
-            break;
-          default:
-            break;
-        }
+        this.messageHandler.handleSectorTagMessage(payload);
       } catch (err) {
         this.log.error(`Error handling sector tag message (${tag})`, { error: String(err) });
       }
@@ -377,115 +383,6 @@ export class DriftPlayer {
     this.log.info(` Entered sector (${coords.x}, ${coords.y}).`);
   }
 
-  /** Update local sector snapshot on every host push. */
-  private handleSectorState(payload: SectorStatePayload): void {
-    this.currentSectorState = payload;
-    this.sectorEnteredAt = 0; // Clear timeout since we received state
-
-    // Record terrain for smarter exploration decisions
-    if (payload.terrain && payload.sector) {
-      this.explorer.recordTerrain(
-        payload.sector,
-        payload.terrain as import('../shared/types.js').TerrainType,
-      );
-    }
-  }
-
-  /**
-   * React to a node:claimed broadcast.
-   * If the new owner is us, record the node in `ownedNodes`.
-   */
-  private handleNodeClaimed(payload: NodeClaimedPayload): void {
-    const myPubkey = this.node.getPublicKeyHex();
-    if (payload.owner === myPubkey) {
-      this.log.info(` Successfully claimed node ${payload.nodeId}!`);
-      // The full NodeState will arrive in the next sector:state push; the
-      // map is populated/refreshed there via doAutonomousAction.
-    }
-  }
-
-  /**
-   * React to a build:complete broadcast.
-   * Logs a confirmation when the completed structure belongs to us.
-   */
-  private handleBuildComplete(payload: BuildCompletePayload): void {
-    const myPubkey = this.node.getPublicKeyHex();
-    if (payload.builtBy === myPubkey) {
-      this.log.info(
-        ` Build complete: ${payload.structure} on ${payload.nodeId} (tick ${payload.tick}).`,
-      );
-    }
-  }
-
-  /**
-   * Dispatch incoming encrypted DMs from the host to the appropriate handler.
-   */
-  private handleDirectMessage(envelope: DirectEnvelope): void {
-    try {
-      const payload = decodePayload<{ type: string }>(envelope.payload);
-
-      switch (payload.type) {
-        case 'resource:produced': {
-          const rp = payload as unknown as ResourceProducedPayload;
-          for (const [res, amt] of Object.entries(rp.resources)) {
-            this.inventory[res] = (this.inventory[res] ?? 0) + amt;
-          }
-          this.log.info(
-            ` Resources received: +${JSON.stringify(rp.resources)} ` +
-              `(total: ${JSON.stringify(this.inventory)})`,
-          );
-          break;
-        }
-
-        case 'build:rejected': {
-          const br = payload as unknown as BuildRejectedPayload;
-          this.log.info(
-            ` Build rejected for ${br.nodeId}: ${br.reason}`,
-          );
-          break;
-        }
-
-        case 'challenge:already-claimed': {
-          const ac = payload as unknown as ChallengeAlreadyClaimedPayload;
-          this.log.info(
-            ` Node ${ac.nodeId} already claimed by ${ac.owner.slice(0, 16)}...`,
-          );
-          break;
-        }
-
-        case 'craft:complete': {
-          const cc = payload as unknown as { craftedBy: string; recipeId: string; outputs: Record<string, number> };
-          if (cc.craftedBy === this.node.getPublicKeyHex()) {
-            for (const [res, amt] of Object.entries(cc.outputs)) {
-              // Resources already granted server-side; just log
-            }
-            this.log.info(
-              ` Craft complete: ${cc.recipeId} → ${JSON.stringify(cc.outputs)}`,
-            );
-          }
-          break;
-        }
-
-        case 'craft:rejected': {
-          const cr = payload as unknown as { recipeId: string; reason: string };
-          this.log.info(` Craft rejected: ${cr.recipeId} - ${cr.reason}`);
-          break;
-        }
-
-        case 'alliance:propose': {
-          const ap = payload as unknown as AllianceProposePayload;
-          void this.handleAllianceProposal(ap, envelope.senderPeerId, envelope.senderPubkeyHex ?? '');
-          break;
-        }
-
-        default:
-          break;
-      }
-    } catch (err) {
-      this.log.error('Error handling direct message', { error: String(err) });
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Private: autonomous action loop
   // ---------------------------------------------------------------------------
@@ -494,310 +391,10 @@ export class DriftPlayer {
   private startActionLoop(): void {
     this.actionLoop = setInterval(() => {
       if (!this.running) return;
-      void this.doAutonomousAction().catch((err) => {
+      void this.actionEngine.execute().catch((err) => {
         this.log.error('Action loop error', { error: String(err) });
       });
     }, 5_000);
-  }
-
-  /**
-   * One iteration of the autonomous decision cycle.
-   *
-   * Priority order:
-   *   1. Solve the first unsolved challenge in the current sector.
-   *   2. Request a build on an owned node if resources allow.
-   *   3. Move to the next unexplored sector when the current one is exhausted.
-   */
-  private async doAutonomousAction(): Promise<void> {
-    // Cannot act without a world seed or a host to talk to.
-    if (this.hostPeerId === null || this.worldSeed === null) {
-      // If we've lost the host and aren't already reconnecting, attempt it.
-      if (this.hostPeerId === null && !this.reconnecting && this.running) {
-        void this.attemptReconnect();
-      }
-      return;
-    }
-
-    const myPubkey = this.node.getPublicKeyHex();
-    const state = this.currentSectorState;
-
-    // --- 1. Challenge solving ---
-    if (state !== null && !this.solver.isSolving()) {
-      for (const node of state.nodes) {
-        if (node.owner === null && node.challenge !== null) {
-          this.log.info(
-            ` Attempting to solve challenge on ${node.nodeId}...`,
-          );
-          const solution = await this.solver.solve(node.challenge);
-
-          if (solution !== null) {
-            this.log.info(
-              ` Solved! Submitting solution for ${node.nodeId}.`,
-            );
-
-            const solutionPayload = {
-              type: 'challenge:solution' as const,
-              nodeId: node.nodeId,
-              sector: state.sector,
-              solution: { preimage: solution.preimage, nonce: solution.nonce },
-              solverPubkeyHex: myPubkey,
-              timestamp: Date.now(),
-              // Transport-layer signature is sufficient; application-level
-              // signature requires raw private key which MagicNode does not
-              // expose via its public API.
-              signature: '',
-            };
-
-            await this.node.sendDirect(
-              this.hostPeerId,
-              encodePayload(solutionPayload),
-              this.hostPubkeyHex ?? undefined,
-            );
-          }
-
-          // Only attempt one challenge per action cycle to avoid blocking.
-          break;
-        }
-      }
-    }
-
-    // --- 2. Build decisions ---
-    if (state !== null) {
-      // Refresh owned-node map from the latest sector snapshot.
-      for (const node of state.nodes) {
-        if (node.owner === myPubkey) {
-          this.ownedNodes.set(node.nodeId, node);
-        }
-      }
-
-      const myNodes = state.nodes.filter((n) => n.owner === myPubkey);
-      const buildDecision = this.builder.decideBuild(myNodes, this.inventory);
-
-      if (buildDecision !== null) {
-        this.log.info(
-          ` Requesting build of ${buildDecision.structure} on ${buildDecision.nodeId}.`,
-        );
-
-        const buildPayload = {
-          type: 'build:request' as const,
-          nodeId: buildDecision.nodeId,
-          sector: state.sector,
-          structure: buildDecision.structure,
-          builderPubkeyHex: myPubkey,
-          timestamp: Date.now(),
-          signature: '',
-        };
-
-        await this.node.sendDirect(
-          this.hostPeerId,
-          encodePayload(buildPayload),
-          this.hostPubkeyHex ?? undefined,
-        );
-      }
-    }
-
-    // --- 2b. Upgrade decisions (if no new build was requested) ---
-    if (state !== null && this.hostPeerId !== null) {
-      const myPubkeyUpgrade = this.node.getPublicKeyHex();
-      const myNodesUpgrade = state.nodes.filter((n) => n.owner === myPubkeyUpgrade);
-      const upgradeDecision = this.builder.decideUpgrade(myNodesUpgrade, this.inventory);
-
-      if (upgradeDecision !== null) {
-        this.log.info(
-          ` Requesting upgrade on ${upgradeDecision.nodeId}[${upgradeDecision.structureIndex}].`,
-        );
-
-        const upgradePayload = {
-          type: 'upgrade:request' as const,
-          nodeId: upgradeDecision.nodeId,
-          sector: state.sector,
-          structureIndex: upgradeDecision.structureIndex,
-          builderPubkeyHex: myPubkeyUpgrade,
-          timestamp: Date.now(),
-          signature: '',
-        };
-
-        await this.node.sendDirect(
-          this.hostPeerId,
-          encodePayload(upgradePayload),
-          this.hostPubkeyHex ?? undefined,
-        );
-      }
-    }
-
-    // --- 2c. Crafting decisions ---
-    if (state !== null && this.hostPeerId !== null) {
-      const myPubkeyCraft = this.node.getPublicKeyHex();
-      const myNodesCraft = state.nodes.filter((n) => n.owner === myPubkeyCraft);
-      const craftDecision = this.builder.decideCraft(myNodesCraft, this.inventory);
-
-      if (craftDecision !== null) {
-        this.log.info(
-          ` Requesting craft: ${craftDecision.recipeId} at ${craftDecision.nodeId}.`,
-        );
-
-        const craftPayload = {
-          type: 'craft:request' as const,
-          recipeId: craftDecision.recipeId,
-          nodeId: craftDecision.nodeId,
-          sector: state.sector,
-          crafterPubkeyHex: myPubkeyCraft,
-          timestamp: Date.now(),
-          signature: '',
-        };
-
-        await this.node.sendDirect(
-          this.hostPeerId,
-          encodePayload(craftPayload),
-          this.hostPubkeyHex ?? undefined,
-        );
-      }
-    }
-
-    // --- 3. Alliance negotiation ---
-    if (state !== null) {
-      // Track other players in this sector
-      this.nearbyPlayers.clear();
-      const myPubkeyForAlliance = this.node.getPublicKeyHex();
-      for (const node of state.nodes) {
-        if (node.owner && node.owner !== myPubkeyForAlliance) {
-          this.nearbyPlayers.add(node.owner);
-        }
-      }
-
-      // Propose alliance to co-located players we haven't proposed to yet
-      for (const otherPubkey of this.nearbyPlayers) {
-        if (!this.allies.has(otherPubkey) && !this.proposedTo.has(otherPubkey)) {
-          await this.proposeAlliance(otherPubkey);
-          break; // One proposal per action cycle
-        }
-      }
-    }
-
-    // --- 4. Exploration ---
-    if (state !== null) {
-      const unclaimedWithChallenge = state.nodes.filter(
-        (n) => n.owner === null && n.challenge !== null,
-      );
-
-      // Move on when there is nothing left to claim in this sector.
-      if (unclaimedWithChallenge.length === 0) {
-        const nextSector = this.explorer.chooseNextSector(
-          state.adjacentSectors,
-        );
-        if (nextSector !== null) {
-          await this.enterSector(nextSector);
-        }
-      }
-    } else if (this.sectorEnteredAt > 0 && Date.now() - this.sectorEnteredAt > 10_000) {
-      // No sector state received after 10 seconds — likely rejected
-      // (overcrowding, rate limiting, or out of bounds). Try a different sector.
-      this.log.warn(' No sector state received, trying spiral fallback');
-      const fallback = this.explorer.chooseFallbackSector();
-      if (fallback !== null) {
-        this.sectorEnteredAt = 0;
-        await this.enterSector(fallback);
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Private: alliance management
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Handle an incoming alliance proposal from another player.
-   * Auto-accepts proposals from players in the same sector.
-   */
-  private async handleAllianceProposal(
-    proposal: AllianceProposePayload,
-    senderPeerId: string,
-    senderPubkey: string,
-  ): Promise<void> {
-    // Already allied — ignore
-    if (this.allies.has(senderPubkey)) return;
-
-    this.log.info(
-      ` Alliance proposal from ${senderPubkey.slice(0, 16)}...: "${proposal.allianceName}"`,
-    );
-
-    // Auto-accept: we accept all proposals from nearby players
-    this.allies.add(senderPubkey);
-
-    const myPubkey = this.node.getPublicKeyHex();
-    const acceptPayload = {
-      type: 'alliance:accept' as const,
-      allianceName: proposal.allianceName,
-      proposerPubkeyHex: senderPubkey,
-      accepterPubkeyHex: myPubkey,
-      terms: proposal.terms,
-      timestamp: Date.now(),
-      signature: '',
-    };
-
-    // Send acceptance to host for ledger recording
-    if (this.hostPeerId) {
-      await this.node.sendDirect(
-        this.hostPeerId,
-        encodePayload(acceptPayload),
-        this.hostPubkeyHex ?? undefined,
-      );
-    }
-
-    this.log.info(` Alliance accepted with ${senderPubkey.slice(0, 16)}...`);
-  }
-
-  /**
-   * Propose an alliance to another player seen in the current sector.
-   */
-  private async proposeAlliance(targetPubkey: string): Promise<void> {
-    this.proposedTo.add(targetPubkey);
-
-    const myPubkey = this.node.getPublicKeyHex();
-    const terms: AllianceTerms = {
-      resourceSharing: true,
-      coBuildEnabled: true,
-      mutualDefense: true,
-      duration: 50, // 50 ticks
-    };
-
-    const proposal: AllianceProposePayload = {
-      type: 'alliance:propose',
-      allianceName: `Alliance-${myPubkey.slice(0, 6)}-${targetPubkey.slice(0, 6)}`,
-      terms,
-      proposerPubkeyHex: myPubkey,
-      timestamp: Date.now(),
-      signature: '',
-    };
-
-    // Alliance proposals go directly to the other player via DM
-    // We need their peerId — use their pubkey as the peerId fallback
-    // since MagicNode sendDirect can route by pubkey
-    try {
-      await this.node.sendDirect(
-        targetPubkey, // Use pubkey as peer identifier
-        encodePayload(proposal),
-        targetPubkey,
-      );
-      this.log.info(
-        ` Alliance proposed to ${targetPubkey.slice(0, 16)}...`,
-      );
-    } catch {
-      // Target may not be reachable directly — that's fine
-      this.log.info(
-        ` Could not reach ${targetPubkey.slice(0, 16)}... for alliance proposal`,
-      );
-    }
-  }
-
-  /** Get current allies. */
-  getAllies(): Set<string> {
-    return this.allies;
-  }
-
-  /** Whether the player is currently reconnecting. */
-  isReconnecting(): boolean {
-    return this.reconnecting;
   }
 
   // ---------------------------------------------------------------------------
@@ -808,7 +405,7 @@ export class DriftPlayer {
    * Attempt to reconnect to the host after a disconnect.
    * Uses exponential backoff with a maximum number of retries.
    */
-  private async attemptReconnect(): Promise<void> {
+  async attemptReconnect(): Promise<void> {
     if (this.reconnecting || !this.running) return;
     this.reconnecting = true;
 
