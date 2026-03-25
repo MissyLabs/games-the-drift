@@ -495,7 +495,13 @@ export class DriftPlayer {
    */
   private async doAutonomousAction(): Promise<void> {
     // Cannot act without a world seed or a host to talk to.
-    if (this.hostPeerId === null || this.worldSeed === null) return;
+    if (this.hostPeerId === null || this.worldSeed === null) {
+      // If we've lost the host and aren't already reconnecting, attempt it.
+      if (this.hostPeerId === null && !this.reconnecting && this.running) {
+        void this.attemptReconnect();
+      }
+      return;
+    }
 
     const myPubkey = this.node.getPublicKeyHex();
     const state = this.currentSectorState;
