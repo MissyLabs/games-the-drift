@@ -437,6 +437,11 @@ export function createSectorEnter(
  * Validate that a message payload has the required fields for its type.
  * Returns null if valid, or an error string describing the issue.
  */
+/** Check if a string is a valid hex-encoded public key (64 chars). */
+function isValidPubkeyHex(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+}
+
 export function validateMessage(payload: Record<string, unknown>): string | null {
   if (!payload.type || typeof payload.type !== 'string') {
     return 'Missing or invalid message type';
@@ -448,6 +453,7 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!payload.sector) return 'Missing sector';
       if (!payload.solution) return 'Missing solution';
       if (!payload.solverPubkeyHex) return 'Missing solverPubkeyHex';
+      if (!isValidPubkeyHex(payload.solverPubkeyHex)) return 'Invalid solverPubkeyHex format';
       break;
 
     case 'build:request':
@@ -455,15 +461,18 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!payload.sector) return 'Missing sector';
       if (!payload.structure) return 'Missing structure';
       if (!payload.builderPubkeyHex) return 'Missing builderPubkeyHex';
+      if (!isValidPubkeyHex(payload.builderPubkeyHex)) return 'Invalid builderPubkeyHex format';
       break;
 
     case 'player:join':
       if (!payload.playerPeerId) return 'Missing playerPeerId';
       if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      if (!isValidPubkeyHex(payload.playerPubkeyHex)) return 'Invalid playerPubkeyHex format';
       break;
 
     case 'player:leave':
       if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      if (!isValidPubkeyHex(payload.playerPubkeyHex)) return 'Invalid playerPubkeyHex format';
       break;
 
     case 'alliance:accept':
@@ -485,6 +494,7 @@ export function validateMessage(payload: Record<string, unknown>): string | null
     case 'sector:enter':
       if (!payload.sector) return 'Missing sector';
       if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      if (!isValidPubkeyHex(payload.playerPubkeyHex)) return 'Invalid playerPubkeyHex format';
       break;
 
     case 'craft:request':

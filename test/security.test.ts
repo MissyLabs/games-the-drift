@@ -590,6 +590,10 @@ describe('validateMessage', () => {
     expect(validateMessage({
       type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
       solution: {}, solverPubkeyHex: 'abc',
+    })).toBe('Invalid solverPubkeyHex format');
+    expect(validateMessage({
+      type: 'challenge:solution', nodeId: 'n-0', sector: { x: 0, y: 0 },
+      solution: {}, solverPubkeyHex: PUBKEY_A,
     })).toBeNull();
   });
 
@@ -598,6 +602,10 @@ describe('validateMessage', () => {
     expect(validateMessage({
       type: 'build:request', nodeId: 'n-0', sector: { x: 0, y: 0 },
       structure: 'extractor', builderPubkeyHex: 'abc',
+    })).toBe('Invalid builderPubkeyHex format');
+    expect(validateMessage({
+      type: 'build:request', nodeId: 'n-0', sector: { x: 0, y: 0 },
+      structure: 'extractor', builderPubkeyHex: PUBKEY_A,
     })).toBeNull();
   });
 
@@ -605,6 +613,9 @@ describe('validateMessage', () => {
     expect(validateMessage({ type: 'player:join' })).toBe('Missing playerPeerId');
     expect(validateMessage({
       type: 'player:join', playerPeerId: 'p', playerPubkeyHex: 'abc',
+    })).toBe('Invalid playerPubkeyHex format');
+    expect(validateMessage({
+      type: 'player:join', playerPeerId: 'p', playerPubkeyHex: PUBKEY_A,
     })).toBeNull();
   });
 
@@ -630,6 +641,9 @@ describe('validateMessage', () => {
     })).toBe('Missing playerPubkeyHex');
     expect(validateMessage({
       type: 'sector:enter', sector: { x: 0, y: 0 }, playerPubkeyHex: 'abc',
+    })).toBe('Invalid playerPubkeyHex format');
+    expect(validateMessage({
+      type: 'sector:enter', sector: { x: 0, y: 0 }, playerPubkeyHex: PUBKEY_A,
     })).toBeNull();
   });
 });
