@@ -139,6 +139,9 @@
       case 'leaderboard:update':
         applyLeaderboardUpdate(event);
         break;
+      case 'alliance:formed':
+        applyAllianceFormed(event);
+        break;
       case 'map:overview':
         break; // snapshot handles this
       case 'upgrade:completed':
@@ -225,6 +228,20 @@
     if (!world) return;
     world.players = world.players.filter(function (p) { return p.pubkeyHex !== e.pubkeyHex; });
     renderPlayers();
+  }
+
+  function applyAllianceFormed(e) {
+    if (!world) return;
+    if (!world.alliances) world.alliances = [];
+    var exists = world.alliances.find(function (a) { return a.name === e.allianceName; });
+    if (!exists) {
+      world.alliances.push({
+        id: e.allianceName,
+        name: e.allianceName,
+        members: e.members || []
+      });
+    }
+    renderAlliances();
   }
 
   function applyLeaderboardUpdate(e) {
