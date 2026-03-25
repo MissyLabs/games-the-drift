@@ -384,4 +384,25 @@ export class SpectatorPublisher {
       tick,
     });
   }
+
+  /**
+   * Publish a `sector:discovered` event when a player enters a sector for the
+   * first time, especially notable for sectors beyond the initial grid.
+   */
+  async sectorDiscovered(
+    sector: Coords,
+    discoveredBy: string,
+    terrain: string,
+    tick: number,
+    totalSectorsMaterialised: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'sector:discovered',
+      sector,
+      discoveredBy,
+      terrain,
+      tick,
+      totalSectorsMaterialised,
+    });
+  }
 }

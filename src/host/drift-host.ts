@@ -1434,9 +1434,20 @@ export class DriftHost {
     player.subscribedSectors.add(key);
     player.lastSeenTick = this.currentTick;
 
-    // Record first-time exploration.
+    // Record first-time exploration and publish discovery event.
     if (!player.sectorsExplored.has(key)) {
       player.sectorsExplored.add(key);
+
+      // Notify spectators of sector discovery
+      if (this.spectator) {
+        void this.spectator.sectorDiscovered(
+          sector,
+          playerPubkey,
+          sectorState.terrain,
+          this.currentTick,
+          this.sectorManager.getMaterialisedCount(),
+        );
+      }
     }
 
     // Track whether this player is the first to enter this sector.
