@@ -116,8 +116,10 @@
     switch (msg.type) {
       case 'snapshot':
         world = msg.world;
+        trackScoreHistory();
         renderGrid();
         renderTeleporterLinks();
+        renderAllianceLinks();
         renderLeaderboard();
         renderPlayers();
         renderAlliances();
@@ -136,6 +138,7 @@
           world.tick = msg.tick;
           world.timestamp = msg.timestamp;
         }
+        trackScoreHistory();
         recordTickArrival();
         updateStatusBar();
         break;
@@ -146,15 +149,18 @@
     switch (event.event) {
       case 'territory:claimed':
         applyClaimEvent(event);
+        showToast(shortKey(event.claimedBy) + ' claimed ' + event.nodeId, 'claim');
         break;
       case 'structure:built':
         applyBuildEvent(event);
+        showToast(shortKey(event.builtBy) + ' built ' + event.structure, 'build');
         break;
       case 'structure:decayed':
         applyDecayEvent(event);
         break;
       case 'player:joined':
         applyPlayerJoined(event);
+        showToast(shortKey(event.pubkeyHex) + ' joined', 'join');
         break;
       case 'player:left':
       case 'player:disconnected':
@@ -162,9 +168,13 @@
         break;
       case 'leaderboard:update':
         applyLeaderboardUpdate(event);
+        trackScoreHistory();
+        renderLeaderboard();
         break;
       case 'alliance:formed':
         applyAllianceFormed(event);
+        showToast(event.allianceName + ' alliance formed!', 'alliance');
+        renderAllianceLinks();
         break;
       case 'map:overview':
         break; // snapshot handles this
@@ -494,6 +504,196 @@
   }
 
   // -----------------------------------------------------------------------
+  // Rendering: Alliance Links (SVG overlay between allied players' sectors)
+  // -----------------------------------------------------------------------
+
+  /**
+   * Draw colored lines between sectors where allied players both own nodes.
+   * Uses a different color per alliance (purple hues) with solid lines to
+   * distinguish from the dashed cyan teleporter links.
+   */
+  function renderAllianceLinks() {
+    var old = document.getElementById('alliance-overlay');
+    if (old) old.remove();
+    if (!world || !world.sectors || !world.alliances || world.alliances.length === 0) return;
+
+    // Build a map: pubkeyHex -> array of {x, y} sectors where they own nodes
+    var ownerSectors = {};
+    world.sectors.forEach(function (s) {
+      s.nodes.forEach(function (n) {
+        if (!n.owner) return;
+        if (!ownerSectors[n.owner]) ownerSectors[n.owner] = {};
+        ownerSectors[n.owner][s.coords.x + ',' + s.coords.y] = s.coords;
+      });
+    });
+
+    // For each alliance, find pairs of sectors where different members both have nodes
+    var allianceColors = ['#a855f7', '#c084fc', '#d946ef', '#e879f9', '#f0abfc'];
+    var links = []; // [{from, to, colorIdx}]
+
+    world.alliances.forEach(function (alliance, aIdx) {
+      if (!alliance.members || alliance.members.length < 2) return;
+      var memberSectors = [];
+      alliance.members.forEach(function (m) {
+        if (ownerSectors[m]) {
+          Object.keys(ownerSectors[m]).forEach(function (key) {
+            memberSectors.push(ownerSectors[m][key]);
+          });
+        }
+      });
+
+      // Deduplicate sector coords
+      var unique = {};
+      memberSectors.forEach(function (c) { unique[c.x + ',' + c.y] = c; });
+      var sectorList = Object.values(unique);
+
+      // Only draw links between sectors with nodes from different alliance members
+      for (var i = 0; i < sectorList.length; i++) {
+        for (var j = i + 1; j < sectorList.length; j++) {
+          var sA = sectorList[i];
+          var sB = sectorList[j];
+          // Check that different members own nodes in these two sectors
+          var ownersA = new Set();
+          var ownersB = new Set();
+          world.sectors.forEach(function (s) {
+            if (s.coords.x === sA.x && s.coords.y === sA.y) {
+              s.nodes.forEach(function (n) {
+                if (n.owner && alliance.members.indexOf(n.owner) >= 0) ownersA.add(n.owner);
+              });
+            }
+            if (s.coords.x === sB.x && s.coords.y === sB.y) {
+              s.nodes.forEach(function (n) {
+                if (n.owner && alliance.members.indexOf(n.owner) >= 0) ownersB.add(n.owner);
+              });
+            }
+          });
+          // At least one different member in each sector for a meaningful link
+          var hasOverlap = false;
+          ownersA.forEach(function (o) { if (ownersB.has(o)) hasOverlap = true; });
+          var hasDiff = false;
+          ownersA.forEach(function (o) { if (!ownersB.has(o)) hasDiff = true; });
+          ownersB.forEach(function (o) { if (!ownersA.has(o)) hasDiff = true; });
+          if (hasDiff || hasOverlap) {
+            links.push({ from: sA, to: sB, colorIdx: aIdx });
+          }
+        }
+      }
+    });
+
+    if (links.length === 0) return;
+
+    var gridRect = sectorGrid.getBoundingClientRect();
+    if (gridRect.width === 0 || gridRect.height === 0) return;
+
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.id = 'alliance-overlay';
+    svg.setAttribute('width', gridRect.width);
+    svg.setAttribute('height', gridRect.height);
+    svg.style.position = 'absolute';
+    svg.style.top = '0';
+    svg.style.left = '0';
+    svg.style.pointerEvents = 'none';
+    svg.style.overflow = 'visible';
+
+    function getCellCenter(coords) {
+      var cell = sectorGrid.querySelector('[data-x="' + coords.x + '"][data-y="' + coords.y + '"]');
+      if (!cell) return null;
+      var cellRect = cell.getBoundingClientRect();
+      return {
+        x: cellRect.left - gridRect.left + cellRect.width / 2,
+        y: cellRect.top - gridRect.top + cellRect.height / 2
+      };
+    }
+
+    links.forEach(function (link) {
+      var a = getCellCenter(link.from);
+      var b = getCellCenter(link.to);
+      if (!a || !b) return;
+
+      var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', a.x);
+      line.setAttribute('y1', a.y);
+      line.setAttribute('x2', b.x);
+      line.setAttribute('y2', b.y);
+      line.setAttribute('stroke', allianceColors[link.colorIdx % allianceColors.length]);
+      line.setAttribute('stroke-width', '2');
+      line.setAttribute('stroke-dasharray', '4,2');
+      line.setAttribute('opacity', '0.5');
+      svg.appendChild(line);
+    });
+
+    sectorGrid.appendChild(svg);
+  }
+
+  // -----------------------------------------------------------------------
+  // Score History Tracking + Sparklines
+  // -----------------------------------------------------------------------
+
+  /** Map from pubkeyHex -> array of recent overall scores (last 20 data points). */
+  var scoreHistory = {};
+  var SCORE_HISTORY_MAX = 20;
+
+  function trackScoreHistory() {
+    if (!world || !world.leaderboard) return;
+    world.leaderboard.forEach(function (entry) {
+      if (!scoreHistory[entry.pubkeyHex]) scoreHistory[entry.pubkeyHex] = [];
+      var arr = scoreHistory[entry.pubkeyHex];
+      var val = entry.overall || 0;
+      // Only add if different from last value or first entry
+      if (arr.length === 0 || arr[arr.length - 1] !== val) {
+        arr.push(val);
+        if (arr.length > SCORE_HISTORY_MAX) arr.shift();
+      }
+    });
+  }
+
+  /**
+   * Render an inline SVG sparkline for an array of numbers.
+   * Returns an SVG element string (40x14 px).
+   */
+  function sparklineSVG(data, color) {
+    if (!data || data.length < 2) return '';
+    var w = 40, h = 14;
+    var min = data[0], max = data[0];
+    data.forEach(function (v) { if (v < min) min = v; if (v > max) max = v; });
+    var range = max - min || 1;
+
+    var points = data.map(function (v, i) {
+      var x = (i / (data.length - 1)) * w;
+      var y = h - ((v - min) / range) * (h - 2) - 1;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+
+    return '<svg class="sparkline" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<polyline fill="none" stroke="' + color + '" stroke-width="1.5" points="' + points + '"/>' +
+      '</svg>';
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Notification Toasts
+  // -----------------------------------------------------------------------
+
+  var toastContainer = document.getElementById('toast-container');
+
+  function showToast(message, type) {
+    if (!toastContainer) return;
+    var toast = document.createElement('div');
+    toast.className = 'toast toast-' + (type || 'info');
+    toast.textContent = message;
+    toastContainer.appendChild(toast);
+    // Auto-remove after 4s
+    setTimeout(function () {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateX(100%)';
+      setTimeout(function () { toast.remove(); }, 300);
+    }, 4000);
+    // Max 5 toasts
+    while (toastContainer.children.length > 5) {
+      toastContainer.removeChild(toastContainer.firstChild);
+    }
+  }
+
+  // -----------------------------------------------------------------------
   // Rendering: Sector Details
   // -----------------------------------------------------------------------
 
@@ -564,10 +764,12 @@
 
     var html = '';
     sorted.forEach(function (entry, i) {
+      var color = getBotColor(entry.pubkeyHex);
+      var history = scoreHistory[entry.pubkeyHex];
       html += '<tr>';
       html += '<td>' + (i + 1) + '</td>';
-      html += '<td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + getBotColor(entry.pubkeyHex) + ';margin-right:4px;vertical-align:middle;"></span>' + shortKey(entry.pubkeyHex) + '</td>';
-      html += '<td class="score-cell">' + (entry.overall || 0).toFixed(1) + '</td>';
+      html += '<td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + color + ';margin-right:4px;vertical-align:middle;"></span>' + shortKey(entry.pubkeyHex) + '</td>';
+      html += '<td class="score-cell">' + (entry.overall || 0).toFixed(1) + ' ' + sparklineSVG(history, color) + '</td>';
       html += '<td>' + (entry.territory || 0).toFixed(0) + '</td>';
       html += '<td>' + (entry.exploration || 0).toFixed(0) + '</td>';
       html += '<td>' + (entry.cooperation || 0).toFixed(0) + '</td>';

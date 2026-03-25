@@ -699,6 +699,58 @@ kbd {
   }
 }
 
+/* Toast notifications */
+#toast-container {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  max-width: 280px;
+}
+
+.toast {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.7rem;
+  color: var(--text-primary);
+  pointer-events: auto;
+  animation: toastIn 0.3s ease-out;
+  transition: opacity 0.3s, transform 0.3s;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.toast-claim { border-left: 3px solid var(--accent-green); }
+.toast-build { border-left: 3px solid var(--accent-blue); }
+.toast-join { border-left: 3px solid var(--accent-cyan); }
+.toast-alliance { border-left: 3px solid var(--accent-purple); }
+.toast-info { border-left: 3px solid var(--text-dim); }
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Sparkline in leaderboard */
+.sparkline {
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+/* Alliance overlay */
+#alliance-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
