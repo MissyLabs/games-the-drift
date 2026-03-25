@@ -900,6 +900,16 @@
     });
   }
 
+  var clearEventsBtn = document.getElementById('clear-events');
+  if (clearEventsBtn) {
+    clearEventsBtn.addEventListener('click', function () {
+      eventLog.innerHTML = '';
+      totalEventCount = 0;
+      var eventCountEl = document.getElementById('event-count');
+      if (eventCountEl) eventCountEl.textContent = 'Events: 0';
+    });
+  }
+
   // -----------------------------------------------------------------------
   // Zoom controls
   // -----------------------------------------------------------------------
@@ -1051,6 +1061,9 @@
       case 'ArrowRight':
         navigateSector(evt.key);
         evt.preventDefault();
+        break;
+      case 'c':
+        if (clearEventsBtn) clearEventsBtn.click();
         break;
     }
   });
