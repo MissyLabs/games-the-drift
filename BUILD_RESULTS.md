@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 645 passed, 0 failed
-- **Test Files**: 32
-- **Duration**: ~17 seconds (includes 16s challenge solvability)
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability
+- **Tests**: 713 passed, 0 failed
+- **Test Files**: 38
+- **Duration**: ~18 seconds (includes 16s challenge solvability)
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,13 +26,15 @@
 ## Architecture Summary
 
 ```
-src/ (18 files, ~7,400 lines)
+src/ (21 files, ~7,600 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, 2200+ lines)
+    drift-host.ts          -- Main host bot (MagicNode composition, ~2,090 lines)
+    dm-validator.ts         -- DM validation pipeline (dedup, timestamps, signatures, cooldowns)
+    alliance-manager.ts     -- Alliance lifecycle (formation, leaving, expiry, queries)
     world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
     challenge-generator.ts -- 3 challenge types + unified solver/verifier
     sector-manager.ts      -- Lazy sector generation, build queue, 4 structure types
-    tick-processor.ts      -- Per-tick: resources, decay, builds, crafting, events
+    tick-processor.ts      -- Per-tick: resources, decay, builds, crafting, events, challenge rotation
     spectator-publisher.ts -- 17 event types including sector discovery
     state-persistence.ts   -- Crash recovery via JSON snapshots
   player/
@@ -46,11 +48,12 @@ src/ (18 files, ~7,400 lines)
     scoring.ts             -- Weighted territory/exploration/cooperation scoring
     reputation.ts          -- Cross-game reputation derivation from ledger entries
     constants.ts           -- 57+ game constants including anti-cheat limits
+    logger.ts              -- Structured logging (timestamps, levels, component prefixes)
   bin/
     start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius)
     start-player.ts        -- CLI player entry point (--port, --data)
 
-test/ (32 files, ~9,600 lines)
+test/ (38 files, ~10,700 lines)
 ```
 
 ## Feature Summary
@@ -109,3 +112,13 @@ test/ (32 files, ~9,600 lines)
 - Player bot detects sector entry rejection via 10s timeout + fallback sector
 - Pubkey format validation (64-char hex) on all message types
 - Code quality: `as any` → `as StructureType`, unknown DM type → console.warn
+
+### Refactoring & Logging (Session 8)
+- DmValidator module extracted (dedup, timestamps, signatures, rate limiting)
+- AllianceManager module extracted (formation, leaving, expiry, queries)
+- Fixed alliance ID collision bug (Date.now + randomBytes)
+- Per-tick challenge rotation (anti-specialization per PLAN.md)
+- Structured Logger utility (timestamps, levels, component prefixes, structured data)
+- DriftHost and DriftPlayer migrated from console.log to Logger
+- Stress/load tests: 50 players, mass disconnect, 500 rapid ticks
+- drift-host.ts reduced from 2,263 to 2,091 lines
