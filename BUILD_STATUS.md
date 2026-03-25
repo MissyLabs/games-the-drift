@@ -2,90 +2,85 @@
 
 ## Session 1 - 2026-03-25
 
-### Status: MVP + FULL VERSION FEATURES COMPLETE
+### Status: FULL VERSION FEATURES IMPLEMENTED
 
 ### Completed Components
+
+#### Core Infrastructure
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
-- [x] Shared types (50+ type exports including alliances, multiple resources)
-- [x] Shared constants (30+ constant exports)
-- [x] Message helpers with Ed25519 signing
-- [x] Scoring system
+- [x] TypeScript compiles cleanly with strict mode
+- [x] 264 tests, all passing (~1.2s)
+
+#### Shared Modules
+- [x] Types (50+ exports: game types, alliance types, sector events)
+- [x] Constants (30+ exports: game mechanics, costs, tags, scoring)
+- [x] Message helpers with Ed25519 signing and canonical JSON
+- [x] Scoring system (territory, exploration, cooperation weighted)
+
+#### Host Bot
+- [x] DriftHost class (MagicNode composition, full game lifecycle)
 - [x] World generator (deterministic from seed, terrain-based resources)
 - [x] Challenge generator (SHA-256 hash preimage, dynamic difficulty)
-- [x] Sector manager (multi-structure support)
-- [x] Tick processor (multi-resource, beacon bonus, refinery, gradual decay)
-- [x] Spectator publisher
-- [x] DriftHost class (full game lifecycle)
-- [x] Explorer (sector navigation)
-- [x] Solver (challenge solving)
-- [x] Builder (build decisions)
-- [x] DriftPlayer class (autonomous play)
-- [x] CLI entry points (start-host.ts, start-player.ts)
-- [x] Test suite (264 tests, all passing)
-- [x] Report files (BUILD_RESULTS, AUDIT_SECURITY, AUDIT_CONNECTIVITY, TEST_RESULTS, TEST_EDGE_CASES)
-- [x] Security hardening (sender verification, rate limiting)
+- [x] Sector manager (multi-structure, dynamic build costs)
+- [x] Tick processor (multi-resource production, beacon bonus, refinery, gradual decay, sector events)
+- [x] Spectator publisher (territory claimed, structures built, alliances, map overview)
+
+#### Player Bot
+- [x] DriftPlayer class (MagicNode composition, autonomous play)
+- [x] Explorer (sector navigation, unvisited preference)
+- [x] Solver (challenge solving, concurrency guard)
+- [x] Builder (multi-structure strategy: refinery > beacon > extractor)
+
+#### Full Version Features
 - [x] Alliance system (propose, accept, resource transfers, expiry)
-- [x] Player reconnection handling
-- [x] Player leave with session summary
 - [x] Multiple resource types (CRYSTAL, ORE, PLASMA)
 - [x] Multiple structure types (extractor, refinery, beacon)
-- [x] Gradual decay with repair mechanics
-- [x] Dynamic difficulty scaling
+- [x] Gradual decay with repair mechanics (20 HP/tick decay, 5 HP/tick repair)
+- [x] Dynamic difficulty scaling (scales with active bots per sector)
+- [x] Sector events (storms, windfalls, rare nodes)
+- [x] Player reconnection handling
+- [x] Player leave with session summary
+
+#### Security
+- [x] Sender pubkey verification in DM handler
+- [x] Per-tick invalid request rate limiting
+- [x] Deny-first trust with open game tags
+- [x] Encrypted DMs for solutions and builds
+- [x] World seed committed to ledger
+- [x] Ed25519 signatures on payloads
 
 ### Session 1 Iteration Notes
-1. Built complete MVP from scratch (all 17 source files)
-2. Comprehensive test suite (264 tests across 11 files)
-3. Security: sender pubkey verification, rate limiting
+1. Built complete MVP (17 source files, clean compilation)
+2. Comprehensive test suite (264 tests, 11 files)
+3. Security hardening (sender verification, rate limiting)
 4. Alliance system with ledger recording and resource transfers
-5. Player reconnection restores state and re-sends sector data
-6. Player leave writes session summary
-7. Multiple resource types with terrain-based assignment
-8. Multiple structure types with different costs and build times
-9. Gradual decay (20 HP/tick) with repair (5 HP/tick when present)
-10. Dynamic challenge difficulty (scales with active bots in sector)
-
-### Current Architecture
-```
-src/
-  host/     -- DriftHost, world-gen, challenges, sectors, ticks, spectator
-  player/   -- DriftPlayer, explorer, solver, builder
-  shared/   -- types, constants, messages, scoring
-  bin/      -- start-host.ts, start-player.ts
-test/       -- 11 test files, 264 tests
-```
+5. Player reconnection and leave handling
+6. Multiple resource types with terrain-based assignment
+7. Multiple structure types with different costs and build times
+8. Gradual decay (20 HP/tick) with repair (5 HP/tick)
+9. Dynamic challenge difficulty scaling
+10. Sector events (storms, windfalls, rare nodes)
+11. Enhanced player bot strategy for multi-resource gameplay
 
 ### Build Output
-- TypeScript: compiles cleanly (0 errors, strict mode)
-- Tests: 264/264 passing (~1.2s)
-- Leyline SDK: built and integrated as local dependency
-- Commits: 13 commits in session 1
+- TypeScript: 0 errors, strict mode
+- Tests: 264/264 passing
+- Leyline SDK: built and integrated
+- Commits: 17 on master
 
 ### Remaining Work for Future Sessions
-1. **Sector events**: Storms, resource windfalls, rare nodes
-2. **Host crash recovery**: State persistence and restoration
-3. **Cross-game reputation**: Integration with Leyline reputation system
-4. **Enhanced spectator feed**: Leaderboards, map rendering data
-5. **End-to-end network test**: Full host + player with real MagicNode instances
-6. **Player strategy improvements**: Smarter exploration, multi-resource building
-7. **Alliance negotiation in player**: Autonomous alliance proposals
-8. **Crafting chains**: Complex resource dependencies
-9. **Infinite world**: Procedural generation beyond 3x3 grid
-10. **Performance profiling**: Tick processing optimization
-
-### Next Steps for Next Session
-1. Add sector events (storms, resource windfalls)
-2. Implement host state persistence for crash recovery
-3. Write end-to-end network integration test
-4. Enhance player bot strategy
-5. Add more edge case tests
-6. Expand spectator feed with leaderboard data
-
-### Known Blockers
-- None. All features implemented and tested.
+1. Host crash recovery (state persistence to disk)
+2. Cross-game reputation integration
+3. Enhanced spectator feed (leaderboards, map data)
+4. End-to-end network integration test
+5. Infinite world (beyond 3x3 grid)
+6. Crafting chains (complex resource dependencies)
+7. Player alliance negotiation (autonomous proposals)
+8. Performance profiling
+9. More edge case tests
 
 ### Recovery Notes
-- All source in src/, tests in test/
 - `npm install && npm run build && npm test` to verify
-- Leyline SDK in ./leyline/ (git clone, npm ci, npm run build already done)
-- 13 commits on master branch
+- Leyline SDK in ./leyline/ (already built)
+- 17 commits on master branch
