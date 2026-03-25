@@ -5,6 +5,7 @@
  * formation, leaving, expiry, and per-player queries.
  */
 
+import { randomBytes } from 'crypto';
 import type { Alliance, AllianceTerms, PlayerState } from '../shared/types.js';
 import { MAX_ALLIANCES_PER_PLAYER } from '../shared/constants.js';
 
@@ -56,7 +57,7 @@ export class AllianceManager {
       return { success: false, error: 'Accepter at max alliances' };
     }
 
-    const allianceId = `alliance-${Date.now()}-${proposer.slice(0, 8)}`;
+    const allianceId = `alliance-${Date.now()}-${randomBytes(4).toString('hex')}`;
     const alliance: Alliance = {
       id: allianceId,
       name,
