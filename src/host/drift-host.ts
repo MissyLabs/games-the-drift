@@ -1159,7 +1159,7 @@ export class DriftHost {
       const completeEvent = createBuildComplete(
         build.nodeId,
         coords,
-        'extractor',
+        build.structureType,
         1,
         build.builder,
         this.currentTick,
@@ -1182,7 +1182,7 @@ export class DriftHost {
         data: {
           nodeId: build.nodeId,
           sector: coords,
-          structure: 'extractor',
+          structure: build.structureType,
           builder: build.builder,
         },
         signature: '',
@@ -1191,7 +1191,7 @@ export class DriftHost {
       await this.spectator.structureBuilt(
         coords,
         build.nodeId,
-        'extractor',
+        build.structureType,
         1,
         build.builder,
         this.currentTick,
@@ -1313,7 +1313,7 @@ export class DriftHost {
       this.currentTick,
       this.getExploredSectorCount(),
       this.countClaimedNodes(),
-      0, // MVP: no alliance system
+      this.alliances.size,
       topExplorers.slice(0, 10),
     );
   }
@@ -1351,6 +1351,8 @@ export class DriftHost {
       ).length;
     }
 
+    const alliancesFormed = this.getPlayerAlliances(pubkey).length;
+
     const scoreInput: ScoreInput = {
       pubkeyHex: pubkey,
       nodesOwned: owned.length,
@@ -1358,7 +1360,7 @@ export class DriftHost {
       maxLevelStructures: 0,
       firstSectorEntries: 0,
       uniqueSectorsVisited: player.sectorsExplored.size,
-      alliancesFormed: 0,
+      alliancesFormed,
       coBuilds: 0,
       resourceTransfers: 0,
     };

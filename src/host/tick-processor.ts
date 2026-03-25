@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType } from '../shared/types.js';
+import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType, StructureType } from '../shared/types.js';
 import {
   DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE, REFINERY_PRODUCTION_RATE,
   BEACON_BONUS_RATE, DECAY_HEALTH_PER_TICK, REPAIR_HEALTH_PER_TICK,
@@ -9,7 +9,7 @@ import { SectorManager } from './sector-manager.js';
 export interface TickResult {
   resourcesProduced: Map<string, { resources: ResourceInventory; details: Array<{ nodeId: string; resource: ResourceType; amount: number }> }>;
   decayedNodes: Array<{ nodeId: string; sectorKey: string; owner: string }>;
-  completedBuilds: Array<{ nodeId: string; sectorKey: string; builder: string }>;
+  completedBuilds: Array<{ nodeId: string; sectorKey: string; builder: string; structureType: StructureType }>;
   sectorEvents: Array<{ sectorKey: string; event: SectorEvent }>;
 }
 
@@ -154,6 +154,7 @@ export class TickProcessor {
         nodeId: entry.nodeId,
         sectorKey: entry.sectorKey,
         builder: entry.builderPubkey,
+        structureType: entry.structureType,
       });
     }
   }
