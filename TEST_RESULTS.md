@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 645
-- **Passing**: 645
+- **Total Tests**: 713
+- **Passing**: 713
 - **Failing**: 0
-- **Test Files**: 32
-- **Duration**: ~17 seconds
-- **Last Run**: Session 7
+- **Test Files**: 38
+- **Duration**: ~18 seconds
+- **Last Run**: Session 8
 
 ## Test Files
 
@@ -43,7 +43,11 @@
 | session7-edge-cases.test.ts | 15 | Alliance expiry, scoring correctness, long sessions |
 | spectator.test.ts | 17 | Spectator event publishing with mock MagicNode |
 | state-persistence.test.ts | 14 | Snapshot save/load, Sets, craft queue, dynamic sectors |
-| tick-processor.test.ts | 20 | Resources, decay, builds, crafting per tick |
+| stress.test.ts | 10 | Load tests: many players, mass disconnect, rapid ticks |
+| tick-processor.test.ts | 24 | Resources, decay, builds, crafting, challenge rotation |
+| dm-validator.test.ts | 11 | Dedup, timestamps, cooldowns, maintenance |
+| alliance-manager.test.ts | 19 | Formation, limits, leaving, expiry, queries |
+| logger.test.ts | 8 | Logger routing, level filtering, child loggers, timestamps |
 | upgrades.test.ts | 12 | Structure level upgrades, cost scaling |
 | world-generator.test.ts | 21 | World generation, adjacency, determinism, challenges |
 
@@ -89,3 +93,13 @@
 - Session-end scoring correctness
 - Explorer fallback sector selection
 - Pubkey format edge cases
+- Per-tick challenge rotation and type variance
+- DmValidator pipeline isolation
+- AllianceManager lifecycle correctness
+
+### Stress/Load Tests (~10)
+- 50 players across sectors
+- Mass disconnect and decay
+- 1000 unique DM validation
+- 500-tick rapid processing
+- 30-player alliance scaling

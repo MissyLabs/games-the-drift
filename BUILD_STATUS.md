@@ -1,64 +1,45 @@
 # BUILD STATUS
 
-## Session 7 - 2026-03-25
+## Session 8 - 2026-03-25
 
-### Status: ROBUSTNESS HARDENED & SCORING FIXED
+### Status: REFACTORED, HARDENED, NEW FEATURES
 
-### What Changed in Session 7
+### What Changed in Session 8
 
-1. **Join rate limiting (reconnect spam protection)**:
-   - JOIN_COOLDOWN_MS (10s) prevents rapid join/reconnect cycling
-   - lastJoinTime map tracks per-player timestamps
-   - Rate check applied before any trust or state changes
+1. **Extracted DmValidator module** (`src/host/dm-validator.ts`):
+   - Replay protection (SHA-256 dedup), timestamp validation, signature verification
+   - Rate limiting with configurable cooldown threshold/duration
+   - Per-tick maintenance methods (resetPerTick, pruneStaleEntries)
+   - Self-contained with public accessors for stats/testing
 
-2. **Sector overcrowding mechanics**:
-   - MAX_PLAYERS_PER_SECTOR (20) caps concurrent players per sector
-   - Already-subscribed players bypass the check (no false blocking)
-   - Rejected entries logged with sector key and player ID
+2. **Extracted AllianceManager module** (`src/host/alliance-manager.ts`):
+   - Alliance formation, leaving, expiry lifecycle
+   - Per-player queries (getPlayerAlliances, areAllied)
+   - Fixed alliance ID collision bug (Date.now + randomBytes instead of Date.now + slice)
 
-3. **Long-session memory cleanup**:
-   - cleanupStaleMaps() runs every 50 ticks
-   - Prunes: lastSectorEnterTime, lastJoinTime (>5min), coBuildsCount, resourceTransfersCount
-   - Only removes entries for departed players; active players untouched
+3. **Per-tick challenge rotation** (PLAN.md anti-specialization):
+   - Unclaimed nodes get challenges regenerated each tick using seed+nodeId+tick
+   - Challenge type may change across ticks (hash-preimage/optimization/pattern-match)
+   - Dynamic difficulty scales with active bots per sector
 
-4. **Co-build scoring fix**:
-   - coBuildsCount was never incremented during gameplay (always 0)
-   - Now incremented when a build completes in a sector where an allied player is present
-   - Cooperation scoring now reflects actual cooperative play
+4. **Structured Logger utility** (`src/shared/logger.ts`):
+   - ISO timestamps, component prefixes, level filtering (debug/info/warn/error)
+   - Structured data output (JSON key-value)
+   - Child loggers for sub-components
+   - DriftHost and DriftPlayer fully migrated from console.log
 
-5. **Player bot improvements**:
-   - Sends player:leave broadcast on graceful stop (triggers host session summary)
-   - Detects sector entry rejection via 10s timeout (overcrowding, rate limiting)
-   - chooseFallbackSector() on Explorer finds nearest unvisited sector via spiral
-   - currentSectorState cleared on sector change, restored on sector:state receipt
+5. **Stress/load tests** (`test/stress.test.ts`):
+   - 50 players across sectors, all nodes claimed, resource cap enforcement
+   - Mass disconnect decay, 1000 DM validation, dedup correctness
+   - Cooldown isolation, 30-player alliance scaling, mass expiry
+   - 500-tick rapid processing with timing assertion
 
-6. **Pubkey format validation**:
-   - isValidPubkeyHex() checks 64-char hex string (case-insensitive regex)
-   - Applied to: player:join, player:leave, challenge:solution, build:request, sector:enter
-   - Rejects malformed pubkeys before game logic processes them
-
-7. **Enhanced session summary**:
-   - Now includes: nodesOwned, structuresBuilt, maxLevelStructures, sectorsExplored,
-     alliancesFormed, coBuilds, resourceTransfers, ticksPlayed
-   - ticksPlayed derived from currentTick - joinedTick
-
-8. **Code quality**:
-   - `as any` → `as StructureType` in build queue restoration
-   - Unknown DM type log upgraded from console.log to console.warn
-
-9. **Ally tending mechanic (PLAN.md spec compliance)**:
-   - Allied bots in the same sector can "tend" structures for offline allies
-   - Pauses decay until the last ally also leaves the sector
-   - TickProcessor checks alliances for presence in each decaying node's sector
-
-10. **Test expansion**: 596 → 661 tests (+65)
-   - 13 session 7 hardening tests (join rate limiting, overcrowding, cleanup, summary)
-   - 15 session 7 edge case tests (alliance expiry, scoring, long sessions)
-   - 7 co-build detection tests
-   - 11 pubkey format validation tests
-   - 11 join/leave/sector flow tests
-   - 3 Explorer fallback sector tests
-   - 5 ally tending mechanic tests
+6. **Test expansion**: 661 → 713 tests (+52)
+   - 11 DmValidator tests
+   - 19 AllianceManager tests
+   - 4 challenge rotation tests
+   - 10 stress/load tests
+   - 8 Logger tests
 
 ### Completed Components
 
@@ -66,7 +47,8 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 645 tests, all passing (~17s)
+- [x] 713 tests, all passing (~18s)
+- [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
 - [x] Types (65+ exports: game types, alliance types, sector events, upgrades, crafting)
@@ -74,20 +56,19 @@
 - [x] Message helpers with Ed25519 signing, canonical JSON, nonce, validation, pubkey format check
 - [x] Scoring system (territory, exploration, cooperation — all active with real data)
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
+- [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
-#### Host Bot (18 source files)
+#### Host Bot (21 source files)
 - [x] DriftHost class (MagicNode composition, full game lifecycle, DM serialisation)
+- [x] DmValidator (extracted: dedup, timestamps, signatures, rate limiting, cooldowns)
+- [x] AllianceManager (extracted: formation, leaving, expiry, queries)
 - [x] World generator (deterministic from seed, infinite world, terrain-based resources, mixed challenge types)
 - [x] Challenge generator (3 types: hash-preimage, optimization, pattern-match)
 - [x] Sector manager (lazy generation, 4 structure types, upgrades, dynamic build costs, configurable radius)
-- [x] Tick processor (production, decay, builds, crafting, sector events, resource caps, overlap guard)
+- [x] Tick processor (production, decay, builds, crafting, sector events, resource caps, overlap guard, challenge rotation)
 - [x] Spectator publisher (17 event types: territory, structures, alliances, leaderboard, lifecycle, discovery)
 - [x] State persistence (JSON snapshots for crash recovery, includes dynamic sectors)
 - [x] Operational diagnostics (getStats for monitoring)
-- [x] Join rate limiting (10s cooldown)
-- [x] Sector overcrowding protection (20 player cap)
-- [x] Long-session memory cleanup (every 50 ticks)
-- [x] Co-build tracking (allied player in same sector)
 
 #### Player Bot
 - [x] DriftPlayer class (MagicNode composition, autonomous play, auto-reconnect)
@@ -115,6 +96,7 @@
 - [x] Join rate limiting (10s cooldown per pubkey)
 - [x] Sector overcrowding cap (20 players per sector)
 - [x] Long-session memory cleanup (every 50 ticks)
+- [x] Per-tick challenge rotation (anti-specialization exploit prevention)
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -141,18 +123,18 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 661/661 passing (34 test files)
+- Tests: 713/713 passing (38 test files)
 - Leyline SDK: built and integrated
-- Commits: 88 on master
-- Source: 18 files, ~7,400 lines
-- Tests: 32 files, ~9,600 lines
+- Commits: 99 on master
+- Source: 21 files, ~7,600 lines
+- Tests: 38 files, ~10,700 lines
 
 ### Remaining Work for Future Sessions
-1. Performance profiling under load
-2. End-to-end network integration test (multi-process)
-3. Host failover / multi-host model
-4. Network partition handling
-5. Ledger entry ordering under concurrent writes
+1. End-to-end network integration test (multi-process)
+2. Host failover / multi-host model
+3. Network partition handling
+4. Ledger entry ordering under concurrent writes
+5. Further refactoring of drift-host.ts (still ~2,090 lines)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -161,3 +143,4 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
+- DmValidator and AllianceManager are self-contained, testable modules

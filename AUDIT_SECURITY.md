@@ -167,6 +167,20 @@
 - Prunes: lastSectorEnterTime, lastJoinTime, coBuildsCount, resourceTransfersCount
 - Prevents unbounded memory growth during very long game sessions
 
+### Per-Tick Challenge Rotation (Session 8)
+- **Status**: IMPLEMENTED
+- Unclaimed nodes get challenges regenerated each tick using seed+nodeId+tick
+- Challenge type (hash-preimage/optimization/pattern-match) may change per tick
+- Prevents bots from specializing in a single challenge type
+- Dynamic difficulty scales with active bots per sector
+- Challenges remain deterministic and independently verifiable
+
+### Validation Pipeline Isolation (Session 8)
+- **Status**: IMPLEMENTED
+- DmValidator module isolates all message validation (dedup, timestamps, signatures, cooldowns)
+- AllianceManager module isolates alliance lifecycle (prevents logic bypass)
+- Each module independently testable with 30 dedicated unit tests
+
 ## Security Concerns
 
 ### Low Priority
@@ -201,3 +215,4 @@
 | Sector overload | MAX_PLAYERS_PER_SECTOR (20) cap | DONE |
 | Malformed pubkeys | 64-char hex validation on all types | DONE |
 | Long-session memory leak | Periodic stale map cleanup (every 50 ticks) | DONE |
+| Challenge specialization | Per-tick challenge rotation (type may change) | DONE |

@@ -263,6 +263,60 @@
 - **Tick 0 join**: ticksPlayed = 0 for same-tick join
 - **Long session**: ticksPlayed handles 100,000+ ticks
 
+### DmValidator (Session 8)
+- **Valid message accepted**: Properly decoded and validated
+- **Duplicate rejection**: Same bytes rejected on second submit
+- **Different nonces accepted**: Same content with different nonces = unique
+- **Stale timestamp**: Messages >2min old rejected
+- **Future timestamp**: Messages >30s in future rejected
+- **No timestamp**: Accepted for backwards compatibility
+- **Malformed JSON**: Returns decode-error
+- **Cooldown trigger**: N invalid requests triggers cooldown
+- **Cooldown expiry**: Expired cooldowns auto-clear
+- **Reset per tick**: Counter reset prevents cross-tick accumulation
+- **Stale entry pruning**: Old dedup and cooldown entries cleaned
+
+### AllianceManager (Session 8)
+- **Form alliance**: Creates alliance between two players
+- **Duplicate rejection**: Same players can't form second alliance
+- **Proposer limit**: Max 3 alliances enforced for proposer
+- **Accepter limit**: Max 3 alliances enforced for accepter
+- **Expiry tick**: Duration-based expiry calculated correctly
+- **Never-expires**: duration=0 sets expiresAtTick=0
+- **Leave dissolves**: 2-member alliance dissolved when one leaves
+- **Leave non-existent**: Returns null for unknown alliance
+- **Mass expiry**: Multiple alliances expired on same tick
+- **areAllied**: Correct bidirectional check
+- **Snapshot restoration**: set() correctly restores alliance
+
+### Challenge Rotation (Session 8)
+- **Rotation per tick**: Unclaimed node challenge changes each tick
+- **Claimed nodes unaffected**: No rotation for owned nodes
+- **Type variance**: Multiple challenge types appear over 200 ticks
+- **Dynamic difficulty**: More bots in sector = higher difficulty
+
+### Stress Tests (Session 8)
+- **50 players across sectors**: No errors over 20 ticks
+- **All nodes claimed**: Resource production for all players
+- **Resource cap under load**: MAX_RESOURCE_BALANCE never exceeded
+- **Mass disconnect**: All players disconnect, structures decay correctly
+- **1000 unique DM messages**: No false positive dedup rejections
+- **100 duplicate messages**: Only first accepted
+- **Cooldown isolation**: One player's cooldown doesn't affect others
+- **30-player alliance scaling**: Max limits enforced correctly
+- **50-alliance mass expiry**: All expired and cleaned up
+- **500 rapid ticks**: Completes in <5s, resources within bounds
+
+### Logger (Session 8)
+- **Info via console.log**: Correct routing
+- **Warn via console.warn**: Correct routing
+- **Error via console.error**: Correct routing
+- **Structured data**: JSON included in output
+- **Level filtering**: Below-minimum levels suppressed
+- **Runtime level change**: setLevel changes filtering
+- **Child logger**: Sub-component prefix correct
+- **ISO timestamp**: Starts with YYYY-MM-DD
+
 ## Edge Cases Not Yet Covered (Future Work)
 
 ### Network-Level

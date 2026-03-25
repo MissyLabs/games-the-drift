@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8
 
 ## MVP Verification Checklist
 
@@ -149,6 +149,37 @@
 - [x] 11 pubkey format validation tests
 - [x] 3 explorer fallback sector tests
 
+## Session 8 Improvements
+
+### Code Architecture Refactoring
+- [x] DmValidator: extracted DM validation pipeline (dedup, timestamps, signatures, cooldowns)
+- [x] AllianceManager: extracted alliance lifecycle (formation, leaving, expiry, queries)
+- [x] Fixed alliance ID collision bug (Date.now → Date.now + randomBytes)
+- [x] drift-host.ts reduced from 2,263 to 2,091 lines
+
+### Per-Tick Challenge Rotation
+- [x] Unclaimed nodes get challenges regenerated each tick (anti-specialization)
+- [x] Challenge type may change across ticks (deterministic from seed+nodeId+tick)
+- [x] Dynamic difficulty scales with active bots per sector
+
+### Structured Logging
+- [x] Logger utility: ISO timestamps, component prefixes, level filtering
+- [x] Structured data output (JSON key-value pairs)
+- [x] Child loggers for sub-components
+- [x] DriftHost and DriftPlayer fully migrated from console.log
+
+### Stress/Load Testing
+- [x] 50 players, all nodes claimed, resource cap enforcement
+- [x] Mass disconnect, 1000 DM validation, dedup correctness
+- [x] 30-player alliance scaling, mass expiry, 500-tick rapid processing
+
+### Test Expansion (661 → 713)
+- [x] 11 DmValidator tests
+- [x] 19 AllianceManager tests
+- [x] 4 challenge rotation tests
+- [x] 10 stress/load tests
+- [x] 8 Logger tests
+
 ## How to Run
 
 ```bash
@@ -158,7 +189,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (645 tests, ~17s)
+# Run tests (713 tests, ~18s)
 npm test
 
 # Start a game host
