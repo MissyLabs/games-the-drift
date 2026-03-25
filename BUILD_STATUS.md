@@ -46,12 +46,19 @@
    - `as any` → `as StructureType` in build queue restoration
    - Unknown DM type log upgraded from console.log to console.warn
 
-9. **Test expansion**: 596 → 645 tests (+49)
+9. **Ally tending mechanic (PLAN.md spec compliance)**:
+   - Allied bots in the same sector can "tend" structures for offline allies
+   - Pauses decay until the last ally also leaves the sector
+   - TickProcessor checks alliances for presence in each decaying node's sector
+
+10. **Test expansion**: 596 → 661 tests (+65)
    - 13 session 7 hardening tests (join rate limiting, overcrowding, cleanup, summary)
    - 15 session 7 edge case tests (alliance expiry, scoring, long sessions)
    - 7 co-build detection tests
    - 11 pubkey format validation tests
+   - 11 join/leave/sector flow tests
    - 3 Explorer fallback sector tests
+   - 5 ally tending mechanic tests
 
 ### Completed Components
 
@@ -115,6 +122,7 @@
 - [x] Multiple structure types (extractor, refinery, beacon, wall)
 - [x] Structure level upgrades (max level 3, scaled costs and production)
 - [x] Gradual decay with repair mechanics (20 HP/tick decay, 5 HP/tick repair)
+- [x] Ally tending: allied players in sector pause decay for offline allies
 - [x] Wall decay resistance (50% reduction)
 - [x] Dynamic difficulty scaling (scales with active bots per sector)
 - [x] Sector events (storms, windfalls, rare nodes)
@@ -133,7 +141,7 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 645/645 passing (32 test files)
+- Tests: 661/661 passing (34 test files)
 - Leyline SDK: built and integrated
 - Commits: 88 on master
 - Source: 18 files, ~7,400 lines
