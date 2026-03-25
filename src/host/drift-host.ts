@@ -1277,6 +1277,14 @@ export class DriftHost {
         tick: this.currentTick,
       }));
       console.log(`[DriftHost] Sector event: ${event.type} in sector ${sectorKey}`);
+
+      // Publish to spectator feed
+      await this.spectator.sectorEvent(
+        { x: sx, y: sy },
+        event.type,
+        (event.data.description as string) ?? event.type,
+        this.currentTick,
+      );
     }
 
     // --- Expire alliances ---
@@ -1287,13 +1295,10 @@ export class DriftHost {
       }
     }
 
-    // --- Periodic map overview (every 5 ticks) ---
+    // --- Periodic map overview and leaderboard (every 5 ticks) ---
     if (this.currentTick % 5 === 0) {
       await this.publishMapOverview();
-    }
-
-    // --- Periodic state save (every 5 ticks) ---
-    if (this.currentTick % 5 === 0) {
+      await this.publishLeaderboard();
       await this.saveState();
     }
 
@@ -1380,11 +1385,48 @@ export class DriftHost {
   }
 
   /**
-   * Encode and submit a {@link LedgerEntry} to the shared ledger.
-   * Errors are caught and logged so a ledger failure never disrupts the tick.
-   *
-   * @param entry - The ledger record to persist.
+   * Publish a `leaderboard:update` spectator event with scored player rankings.
    */
+  private async publishLeaderboard(): Promise<void> {
+    const leaderboard: Array<{
+      pubkeyHex: string;
+      overall: number;
+      territory: number;
+      exploration: number;
+      cooperation: number;
+      nodesOwned: number;
+      structuresBuilt: number;
+    }> = [];
+
+    for (const [pubkey] of this.players) {
+      const score = this.getPlayerScore(pubkey);
+      if (!score) continue;
+
+      const owned = this.sectorManager.getOwnedNodes(pubkey);
+      let structuresBuilt = 0;
+      for (const { node } of owned) {
+        structuresBuilt += node.structures.filter(s => s.buildProgress >= 100).length;
+      }
+
+      leaderboard.push({
+        pubkeyHex: pubkey,
+        overall: score.overall,
+        territory: score.territory,
+        exploration: score.exploration,
+        cooperation: score.cooperation,
+        nodesOwned: owned.length,
+        structuresBuilt,
+      });
+    }
+
+    leaderboard.sort((a, b) => b.overall - a.overall);
+
+    await this.spectator.leaderboardUpdate(
+      this.currentTick,
+      leaderboard.slice(0, 20),
+    );
+  }
+
   /** Save game state to disk for crash recovery. */
   private async saveState(): Promise<void> {
     await this.persistence.save(

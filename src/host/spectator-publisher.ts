@@ -193,4 +193,45 @@ export class SpectatorPublisher {
   ): Promise<void> {
     await this.publish({ event: 'structure:decayed', nodeId, sector, previousOwner, tick });
   }
+
+  /**
+   * Publish a `leaderboard:update` event with scored player rankings.
+   * Includes overall, territory, exploration, and cooperation sub-scores.
+   */
+  async leaderboardUpdate(
+    tick: number,
+    leaderboard: Array<{
+      pubkeyHex: string;
+      overall: number;
+      territory: number;
+      exploration: number;
+      cooperation: number;
+      nodesOwned: number;
+      structuresBuilt: number;
+    }>,
+  ): Promise<void> {
+    await this.publish({
+      event: 'leaderboard:update',
+      tick,
+      leaderboard,
+    });
+  }
+
+  /**
+   * Publish a `sector:event` spectator event for storms, windfalls, etc.
+   */
+  async sectorEvent(
+    sector: Coords,
+    eventType: string,
+    description: string,
+    tick: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'sector:event',
+      sector,
+      eventType,
+      description,
+      tick,
+    });
+  }
 }
