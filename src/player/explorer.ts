@@ -1,9 +1,19 @@
-import type { Coords } from '../shared/types.js';
-import { GRID_SIZE, MAX_EXPLORE_RADIUS } from '../shared/constants.js';
+import type { Coords, TerrainType } from '../shared/types.js';
+import { GRID_SIZE, MAX_EXPLORE_RADIUS, TERRAIN_RESOURCES } from '../shared/constants.js';
+
+/** Terrain desirability score: more resource types = more desirable. */
+const TERRAIN_SCORE: Record<string, number> = {
+  crystalline: 3, // CRYSTAL + PLASMA
+  volcanic: 2,    // ORE + CRYSTAL
+  plains: 1,      // CRYSTAL only
+  barren: 1,      // ORE only
+};
 
 export class Explorer {
   private visited: Set<string> = new Set();
   private currentSector: Coords | null = null;
+  /** Terrain type for sectors we've received state for. */
+  private knownTerrain: Map<string, TerrainType> = new Map();
 
   getCurrentSector(): Coords | null {
     return this.currentSector;
@@ -18,19 +28,39 @@ export class Explorer {
     this.currentSector = coords;
   }
 
+  /** Record the terrain type for a sector (from sector:state broadcasts). */
+  recordTerrain(coords: Coords, terrain: TerrainType): void {
+    this.knownTerrain.set(`${coords.x},${coords.y}`, terrain);
+  }
+
+  /** Get known terrain for a sector, or undefined if not yet seen. */
+  getTerrain(coords: Coords): TerrainType | undefined {
+    return this.knownTerrain.get(`${coords.x},${coords.y}`);
+  }
+
   // Choose starting sector - center of the grid
   chooseStartingSector(): Coords {
     return { x: 0, y: 0 };
   }
 
   // Choose next sector to explore - spiral outward, prefer unvisited
+  // When multiple unvisited adjacent sectors exist, prefer those with
+  // known resource-rich terrain (crystalline > volcanic > others).
   chooseNextSector(adjacentSectors: Coords[]): Coords | null {
-    // First, try unvisited adjacent sectors
-    for (const adj of adjacentSectors) {
-      const key = `${adj.x},${adj.y}`;
-      if (!this.visited.has(key)) {
-        return adj;
-      }
+    // First, try unvisited adjacent sectors (prefer resource-rich terrain)
+    const unvisited = adjacentSectors.filter(
+      adj => !this.visited.has(`${adj.x},${adj.y}`),
+    );
+    if (unvisited.length > 0) {
+      // Sort by terrain desirability (highest first), unknowns in middle
+      unvisited.sort((a, b) => {
+        const ta = this.knownTerrain.get(`${a.x},${a.y}`);
+        const tb = this.knownTerrain.get(`${b.x},${b.y}`);
+        const sa = ta ? (TERRAIN_SCORE[ta] ?? 1) : 1.5;
+        const sb = tb ? (TERRAIN_SCORE[tb] ?? 1) : 1.5;
+        return sb - sa;
+      });
+      return unvisited[0];
     }
 
     // All adjacent visited - spiral outward looking for unvisited sectors

@@ -146,6 +146,64 @@ describe('Explorer', () => {
     });
   });
 
+  describe('terrain-aware exploration', () => {
+    it('prefers crystalline terrain over plains when both are unvisited', () => {
+      const explorer = new Explorer();
+      explorer.markVisited({ x: 0, y: 0 });
+
+      // Record terrain for adjacent sectors
+      explorer.recordTerrain({ x: 1, y: 0 }, 'plains');
+      explorer.recordTerrain({ x: 0, y: 1 }, 'crystalline');
+
+      const adjacent: Coords[] = [
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+      ];
+
+      const result = explorer.chooseNextSector(adjacent);
+      expect(result).toEqual({ x: 0, y: 1 }); // crystalline preferred
+    });
+
+    it('prefers volcanic over barren terrain', () => {
+      const explorer = new Explorer();
+      explorer.markVisited({ x: 0, y: 0 });
+
+      explorer.recordTerrain({ x: 1, y: 0 }, 'barren');
+      explorer.recordTerrain({ x: -1, y: 0 }, 'volcanic');
+
+      const adjacent: Coords[] = [
+        { x: 1, y: 0 },
+        { x: -1, y: 0 },
+      ];
+
+      const result = explorer.chooseNextSector(adjacent);
+      expect(result).toEqual({ x: -1, y: 0 }); // volcanic preferred
+    });
+
+    it('unknown terrain sectors are explored before barren', () => {
+      const explorer = new Explorer();
+      explorer.markVisited({ x: 0, y: 0 });
+
+      explorer.recordTerrain({ x: 1, y: 0 }, 'barren');
+      // x=0,y=1 has no known terrain
+
+      const adjacent: Coords[] = [
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+      ];
+
+      const result = explorer.chooseNextSector(adjacent);
+      expect(result).toEqual({ x: 0, y: 1 }); // unknown preferred over barren
+    });
+
+    it('records and retrieves terrain', () => {
+      const explorer = new Explorer();
+      explorer.recordTerrain({ x: 3, y: 4 }, 'volcanic');
+      expect(explorer.getTerrain({ x: 3, y: 4 })).toBe('volcanic');
+      expect(explorer.getTerrain({ x: 0, y: 0 })).toBeUndefined();
+    });
+  });
+
   describe('getSectorsExploredCount', () => {
     it('returns 0 before any visits', () => {
       const explorer = new Explorer();

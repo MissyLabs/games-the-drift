@@ -366,6 +366,14 @@ export class DriftPlayer {
   /** Update local sector snapshot on every host push. */
   private handleSectorState(payload: SectorStatePayload): void {
     this.currentSectorState = payload;
+
+    // Record terrain for smarter exploration decisions
+    if (payload.terrain && payload.sector) {
+      this.explorer.recordTerrain(
+        payload.sector,
+        payload.terrain as import('../shared/types.js').TerrainType,
+      );
+    }
   }
 
   /**
