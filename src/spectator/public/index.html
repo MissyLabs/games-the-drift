@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Drift - Live Spectator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>The Drift</h1>
+    <div id="status-bar">
+      <span id="connection-status" class="status-disconnected">Disconnected</span>
+      <span id="game-state">Lobby</span>
+      <span id="tick-display">Tick: 0</span>
+      <span id="player-count">Players: 0</span>
+    </div>
+  </header>
+
+  <main>
+    <section id="grid-panel">
+      <h2>Sector Map</h2>
+      <div id="sector-grid"></div>
+    </section>
+
+    <aside id="sidebar">
+      <section id="leaderboard-panel">
+        <h2>Leaderboard</h2>
+        <table id="leaderboard-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Bot</th>
+              <th>Score</th>
+              <th>Terr</th>
+              <th>Expl</th>
+              <th>Coop</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+      </section>
+
+      <section id="details-panel">
+        <h2>Sector Details</h2>
+        <div id="sector-details">
+          <p class="placeholder">Click a sector to view details</p>
+        </div>
+      </section>
+
+      <section id="event-panel">
+        <h2>Event Log</h2>
+        <div id="event-log"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

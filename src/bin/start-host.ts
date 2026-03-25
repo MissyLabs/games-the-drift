@@ -9,12 +9,14 @@ const seed = args.find((a) => a.startsWith('--seed='))?.split('=')[1];
 const tickInterval = parseInt(args.find((a) => a.startsWith('--tick='))?.split('=')[1] || '60000', 10);
 const port = parseInt(args.find((a) => a.startsWith('--port='))?.split('=')[1] || '9876', 10);
 const exploreRadius = parseInt(args.find((a) => a.startsWith('--radius='))?.split('=')[1] || '0', 10);
+const spectatorPort = parseInt(args.find((a) => a.startsWith('--spectator-port='))?.split('=')[1] || '8080', 10);
 
 const host = new DriftHost({
   seed,
   tickInterval,
   port,
   exploreRadius,
+  spectatorPort,
 });
 
 process.on('unhandledRejection', (reason) => {

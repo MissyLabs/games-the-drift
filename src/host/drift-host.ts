@@ -53,6 +53,7 @@ import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
 import { StatePersistence } from './state-persistence.js';
 import { TickResultHandler, type TickResultContext } from './tick-result-handler.js';
+import { SpectatorServer, type WorldSnapshot } from '../spectator/spectator-server.js';
 
 // ---------------------------------------------------------------------------
 // Public options type
@@ -86,6 +87,8 @@ export interface DriftHostOptions {
   port?: number;
   /** Maximum explore radius from origin.  0 = use constant default. */
   exploreRadius?: number;
+  /** HTTP port for the embedded spectator web server.  0 = disabled. */
+  spectatorPort?: number;
 }
 
 /** Possible lifecycle states of the host. */
@@ -146,6 +149,8 @@ export class DriftHost {
   private startTime = 0;
 
   private readonly persistence: StatePersistence;
+  private readonly spectatorServer: SpectatorServer | null;
+  private readonly spectatorPort: number;
 
   /** Alliance lifecycle management. */
   private readonly allianceManager = new AllianceManager();
@@ -180,10 +185,14 @@ export class DriftHost {
     this.seed = options.seed ?? generateSeed();
     this.tickInterval = options.tickInterval ?? TICK_INTERVAL;
     this.exploreRadius = options.exploreRadius ?? 0;
+    this.spectatorPort = options.spectatorPort ?? 0;
     this.persistence = new StatePersistence(options.dataDir ?? './data/host');
     this.dmValidator = new DmValidator();
     this.log = new Logger({ component: 'DriftHost' });
     this.playerManager = new PlayerManager(undefined, this.log);
+    this.spectatorServer = this.spectatorPort > 0
+      ? new SpectatorServer({ port: this.spectatorPort })
+      : null;
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) => {
@@ -372,6 +381,12 @@ export class DriftHost {
       this.seed, GRID_SIZE, this.tickInterval, this.currentTick,
     );
 
+    // Start the embedded spectator web server if configured.
+    if (this.spectatorServer) {
+      await this.spectatorServer.start();
+      this.spectatorServer.updateSnapshot(this.buildWorldSnapshot());
+    }
+
     this.log.info(
       ` Game active! Seed: ${this.seed.slice(0, 16)}...`,
     );
@@ -411,6 +426,11 @@ export class DriftHost {
     // Flush session summaries for every player before shutting down.
     for (const [pubkey, player] of this.players) {
       await this.writeSessionSummary(pubkey, player);
+    }
+
+    // Stop the embedded spectator web server.
+    if (this.spectatorServer) {
+      await this.spectatorServer.stop();
     }
 
     await this.node.stop();
@@ -760,6 +780,12 @@ export class DriftHost {
 
     await this.tickResultHandler.handleTickResult(result, ctx);
 
+    // Update the embedded spectator web server with the latest snapshot.
+    if (this.spectatorServer) {
+      this.spectatorServer.updateSnapshot(this.buildWorldSnapshot());
+      this.spectatorServer.pushTick(this.currentTick, Date.now());
+    }
+
     if (this.currentTick % 10 === 0) {
       this.log.info(`Tick ${this.currentTick}`, {
         players: this.players.size,
@@ -772,6 +798,76 @@ export class DriftHost {
   // -------------------------------------------------------------------------
   // Private: helpers
   // -------------------------------------------------------------------------
+
+  /** Build a WorldSnapshot for the spectator web server. */
+  private buildWorldSnapshot(): WorldSnapshot {
+    const sectors: WorldSnapshot['sectors'] = [];
+    for (const [key, sector] of this.sectorManager.getAllSectors()) {
+      sectors.push({
+        key,
+        coords: sector.coords,
+        terrain: sector.terrain,
+        nodes: sector.nodes.map((n) => ({
+          nodeId: n.nodeId,
+          owner: n.owner,
+          resource: n.resource,
+          productionRate: n.productionRate,
+          structures: n.structures.map((s) => ({
+            type: s.type,
+            level: s.level,
+            health: s.health,
+            buildProgress: s.buildProgress,
+          })),
+        })),
+      });
+    }
+
+    const players: WorldSnapshot['players'] = [];
+    for (const [, p] of this.players) {
+      players.push({
+        pubkeyHex: p.pubkeyHex,
+        nodesOwned: p.nodesOwned.size,
+        sectorsExplored: p.sectorsExplored.size,
+        inventory: { ...p.inventory },
+      });
+    }
+
+    const alliances: WorldSnapshot['alliances'] = [];
+    for (const [, a] of this.allianceManager.getAll()) {
+      alliances.push({ id: a.id, name: a.name, members: [...a.members] });
+    }
+
+    const leaderboard: WorldSnapshot['leaderboard'] = [];
+    for (const [pubkey, player] of this.players) {
+      const score = this.scoreManager.computeScore(
+        pubkey, player, this.sectorManager, (p) => this.getPlayerAlliances(p),
+      );
+      leaderboard.push({
+        pubkeyHex: pubkey,
+        overall: score.overall,
+        territory: score.territory,
+        exploration: score.exploration,
+        cooperation: score.cooperation,
+      });
+    }
+    leaderboard.sort((a, b) => b.overall - a.overall);
+
+    return {
+      tick: this.currentTick,
+      timestamp: Date.now(),
+      gameState: this.gameState,
+      seed: this.seed.slice(0, 16) + '...',
+      sectors,
+      players,
+      alliances,
+      leaderboard,
+    };
+  }
+
+  /** Get the embedded spectator server instance (if configured). */
+  getSpectatorServer(): SpectatorServer | null {
+    return this.spectatorServer;
+  }
 
   /** Count active bots subscribed to a sector. */
   private countActiveBotsInSector(sectorKey: string): number {

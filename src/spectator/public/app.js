@@ -1,0 +1,526 @@
+/**
+ * The Drift - Spectator Client
+ *
+ * Connects to the spectator WebSocket server, renders the sector grid map,
+ * leaderboard, sector details, and a live event log. Auto-reconnects on
+ * disconnect.
+ */
+
+(function () {
+  'use strict';
+
+  // -----------------------------------------------------------------------
+  // State
+  // -----------------------------------------------------------------------
+
+  let ws = null;
+  let reconnectTimer = null;
+  let reconnectDelay = 1000;
+  let world = null;
+  let selectedSector = null;
+  /** Map from pubkeyHex -> color index */
+  const botColors = new Map();
+  let nextColorIndex = 0;
+  const MAX_EVENTS = 200;
+
+  // -----------------------------------------------------------------------
+  // DOM references
+  // -----------------------------------------------------------------------
+
+  const connectionStatus = document.getElementById('connection-status');
+  const gameStateEl = document.getElementById('game-state');
+  const tickDisplay = document.getElementById('tick-display');
+  const playerCount = document.getElementById('player-count');
+  const sectorGrid = document.getElementById('sector-grid');
+  const leaderboardBody = document.getElementById('leaderboard-body');
+  const sectorDetails = document.getElementById('sector-details');
+  const eventLog = document.getElementById('event-log');
+
+  // -----------------------------------------------------------------------
+  // WebSocket connection
+  // -----------------------------------------------------------------------
+
+  function connect() {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = protocol + '//' + location.host;
+
+    ws = new WebSocket(url);
+
+    ws.onopen = function () {
+      connectionStatus.textContent = 'Connected';
+      connectionStatus.className = 'status-connected';
+      reconnectDelay = 1000;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
+    ws.onclose = function () {
+      connectionStatus.textContent = 'Reconnecting...';
+      connectionStatus.className = 'status-reconnecting';
+      scheduleReconnect();
+    };
+
+    ws.onerror = function () {
+      /* onclose will fire next */
+    };
+
+    ws.onmessage = function (evt) {
+      try {
+        var msg = JSON.parse(evt.data);
+        handleMessage(msg);
+      } catch (e) {
+        console.error('Failed to parse WebSocket message:', e);
+      }
+    };
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(function () {
+      reconnectTimer = null;
+      connect();
+    }, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 1.5, 10000);
+  }
+
+  // -----------------------------------------------------------------------
+  // Message handling
+  // -----------------------------------------------------------------------
+
+  function handleMessage(msg) {
+    switch (msg.type) {
+      case 'snapshot':
+        world = msg.world;
+        renderGrid();
+        renderLeaderboard();
+        updateStatusBar();
+        if (selectedSector) renderSectorDetails(selectedSector);
+        break;
+
+      case 'event':
+        if (world) applyEvent(msg.event);
+        addEventLogEntry(msg.event);
+        break;
+
+      case 'tick':
+        if (world) {
+          world.tick = msg.tick;
+          world.timestamp = msg.timestamp;
+        }
+        updateStatusBar();
+        break;
+    }
+  }
+
+  function applyEvent(event) {
+    switch (event.event) {
+      case 'territory:claimed':
+        applyClaimEvent(event);
+        break;
+      case 'structure:built':
+        applyBuildEvent(event);
+        break;
+      case 'structure:decayed':
+        applyDecayEvent(event);
+        break;
+      case 'player:joined':
+        applyPlayerJoined(event);
+        break;
+      case 'player:left':
+      case 'player:disconnected':
+        applyPlayerLeft(event);
+        break;
+      case 'leaderboard:update':
+        applyLeaderboardUpdate(event);
+        break;
+      case 'map:overview':
+        break; // snapshot handles this
+      case 'upgrade:completed':
+        applyUpgradeEvent(event);
+        break;
+    }
+    updateStatusBar();
+  }
+
+  function applyClaimEvent(e) {
+    var sector = findSector(e.sector);
+    if (!sector) return;
+    var node = sector.nodes.find(function (n) { return n.nodeId === e.nodeId; });
+    if (node) {
+      node.owner = e.claimedBy;
+    }
+    renderGrid();
+    if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
+      renderSectorDetails(selectedSector);
+    }
+  }
+
+  function applyBuildEvent(e) {
+    var sector = findSector(e.sector);
+    if (!sector) return;
+    var node = sector.nodes.find(function (n) { return n.nodeId === e.nodeId; });
+    if (node) {
+      node.structures.push({
+        type: e.structure,
+        level: e.level || 1,
+        health: 100,
+        buildProgress: 100
+      });
+    }
+    renderGrid();
+    if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
+      renderSectorDetails(selectedSector);
+    }
+  }
+
+  function applyDecayEvent(e) {
+    var sector = findSector(e.sector);
+    if (!sector) return;
+    var node = sector.nodes.find(function (n) { return n.nodeId === e.nodeId; });
+    if (node) {
+      node.owner = null;
+      node.structures = [];
+    }
+    renderGrid();
+    if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
+      renderSectorDetails(selectedSector);
+    }
+  }
+
+  function applyUpgradeEvent(e) {
+    var sector = findSector(e.sector);
+    if (!sector) return;
+    var node = sector.nodes.find(function (n) { return n.nodeId === e.nodeId; });
+    if (node) {
+      var st = node.structures.find(function (s) { return s.type === e.structure; });
+      if (st) st.level = e.newLevel;
+    }
+    renderGrid();
+    if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
+      renderSectorDetails(selectedSector);
+    }
+  }
+
+  function applyPlayerJoined(e) {
+    if (!world) return;
+    var exists = world.players.find(function (p) { return p.pubkeyHex === e.pubkeyHex; });
+    if (!exists) {
+      world.players.push({
+        pubkeyHex: e.pubkeyHex,
+        nodesOwned: 0,
+        sectorsExplored: 0,
+        inventory: {}
+      });
+    }
+  }
+
+  function applyPlayerLeft(e) {
+    if (!world) return;
+    world.players = world.players.filter(function (p) { return p.pubkeyHex !== e.pubkeyHex; });
+  }
+
+  function applyLeaderboardUpdate(e) {
+    if (!world || !e.leaderboard) return;
+    world.leaderboard = e.leaderboard;
+    renderLeaderboard();
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Grid
+  // -----------------------------------------------------------------------
+
+  function renderGrid() {
+    if (!world || !world.sectors || world.sectors.length === 0) {
+      sectorGrid.innerHTML = '<p style="color: var(--text-dim)">Waiting for world data...</p>';
+      return;
+    }
+
+    // Determine grid bounds.
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    world.sectors.forEach(function (s) {
+      if (s.coords.x < minX) minX = s.coords.x;
+      if (s.coords.x > maxX) maxX = s.coords.x;
+      if (s.coords.y < minY) minY = s.coords.y;
+      if (s.coords.y > maxY) maxY = s.coords.y;
+    });
+
+    var cols = maxX - minX + 1;
+    var rows = maxY - minY + 1;
+
+    sectorGrid.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+    sectorGrid.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
+
+    // Build a lookup.
+    var lookup = {};
+    world.sectors.forEach(function (s) {
+      lookup[s.coords.x + ',' + s.coords.y] = s;
+    });
+
+    sectorGrid.innerHTML = '';
+
+    // Render rows top-to-bottom (minY first = top).
+    for (var y = minY; y <= maxY; y++) {
+      for (var x = minX; x <= maxX; x++) {
+        var sector = lookup[x + ',' + y];
+        var cell = document.createElement('div');
+        cell.className = 'sector-cell';
+
+        if (selectedSector && selectedSector.x === x && selectedSector.y === y) {
+          cell.classList.add('selected');
+        }
+
+        if (sector) {
+          cell.innerHTML = renderSectorCell(sector);
+          cell.dataset.x = x;
+          cell.dataset.y = y;
+          cell.addEventListener('click', onSectorClick);
+        } else {
+          cell.style.opacity = '0.3';
+          cell.innerHTML = '<span class="sector-coords">(' + x + ',' + y + ')</span>';
+        }
+
+        sectorGrid.appendChild(cell);
+      }
+    }
+  }
+
+  function renderSectorCell(sector) {
+    var html = '<span class="sector-coords">(' + sector.coords.x + ',' + sector.coords.y + ')</span>';
+    html += '<span class="sector-terrain">' + (sector.terrain || 'unknown') + '</span>';
+    html += '<div class="sector-nodes">';
+
+    sector.nodes.forEach(function (node) {
+      var cls = 'node-dot';
+      var style = '';
+
+      if (node.owner) {
+        cls += ' claimed';
+        style = 'background-color: ' + getBotColor(node.owner) + ';';
+      }
+      if (node.structures && node.structures.length > 0) {
+        cls += ' has-structure';
+        style += 'border-color: ' + getBotColor(node.owner) + ';';
+      }
+
+      html += '<div class="' + cls + '" style="' + style + '" title="' + node.nodeId + '"></div>';
+    });
+
+    html += '</div>';
+    return html;
+  }
+
+  function onSectorClick(evt) {
+    var cell = evt.currentTarget;
+    var x = parseInt(cell.dataset.x, 10);
+    var y = parseInt(cell.dataset.y, 10);
+    selectedSector = { x: x, y: y };
+    renderGrid();
+    renderSectorDetails(selectedSector);
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Sector Details
+  // -----------------------------------------------------------------------
+
+  function renderSectorDetails(coords) {
+    var sector = findSector(coords);
+    if (!sector) {
+      sectorDetails.innerHTML = '<p class="placeholder">Sector not found</p>';
+      return;
+    }
+
+    var html = '<div style="margin-bottom: 6px; color: var(--text-dim); font-size: 0.75rem;">';
+    html += 'Sector (' + coords.x + ',' + coords.y + ') &mdash; ' + (sector.terrain || 'unknown');
+    html += '</div>';
+
+    sector.nodes.forEach(function (node) {
+      html += '<div class="detail-node">';
+      html += '<div class="detail-node-id">' + node.nodeId + ' [' + node.resource + ']</div>';
+
+      if (node.owner) {
+        html += '<div class="detail-owner">' + shortKey(node.owner) + '</div>';
+      } else {
+        html += '<div class="detail-unclaimed">Unclaimed</div>';
+      }
+
+      if (node.structures && node.structures.length > 0) {
+        html += '<div class="detail-structures">';
+        node.structures.forEach(function (s) {
+          var label = s.type;
+          if (s.level > 1) label += ' L' + s.level;
+          if (s.buildProgress < 100) label += ' (' + s.buildProgress + '%)';
+          html += '<span class="structure-badge">' + label + '</span>';
+        });
+        html += '</div>';
+      }
+
+      html += '</div>';
+    });
+
+    sectorDetails.innerHTML = html;
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Leaderboard
+  // -----------------------------------------------------------------------
+
+  function renderLeaderboard() {
+    if (!world || !world.leaderboard || world.leaderboard.length === 0) {
+      leaderboardBody.innerHTML = '<tr><td colspan="6" style="color: var(--text-dim)">No scores yet</td></tr>';
+      return;
+    }
+
+    var sorted = world.leaderboard.slice().sort(function (a, b) {
+      return b.overall - a.overall;
+    });
+
+    var html = '';
+    sorted.forEach(function (entry, i) {
+      html += '<tr>';
+      html += '<td>' + (i + 1) + '</td>';
+      html += '<td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + getBotColor(entry.pubkeyHex) + ';margin-right:4px;vertical-align:middle;"></span>' + shortKey(entry.pubkeyHex) + '</td>';
+      html += '<td class="score-cell">' + (entry.overall || 0).toFixed(1) + '</td>';
+      html += '<td>' + (entry.territory || 0).toFixed(0) + '</td>';
+      html += '<td>' + (entry.exploration || 0).toFixed(0) + '</td>';
+      html += '<td>' + (entry.cooperation || 0).toFixed(0) + '</td>';
+      html += '</tr>';
+    });
+
+    leaderboardBody.innerHTML = html;
+  }
+
+  // -----------------------------------------------------------------------
+  // Rendering: Event Log
+  // -----------------------------------------------------------------------
+
+  function addEventLogEntry(event) {
+    var entry = document.createElement('div');
+    entry.className = 'event-entry';
+
+    var tick = event.tick !== undefined ? event.tick : (world ? world.tick : '?');
+    var type = event.event || 'unknown';
+    var typeClass = eventTypeClass(type);
+    var desc = formatEventDescription(event);
+
+    entry.innerHTML = '<span class="event-tick">[' + tick + ']</span>' +
+      '<span class="event-type ' + typeClass + '">' + type + '</span> ' +
+      '<span>' + desc + '</span>';
+
+    // Prepend (newest on top).
+    eventLog.insertBefore(entry, eventLog.firstChild);
+
+    // Trim old entries.
+    while (eventLog.children.length > MAX_EVENTS) {
+      eventLog.removeChild(eventLog.lastChild);
+    }
+  }
+
+  function eventTypeClass(type) {
+    if (type.includes('claim')) return 'event-type-claim';
+    if (type.includes('built') || type.includes('build')) return 'event-type-build';
+    if (type.includes('decay')) return 'event-type-decay';
+    if (type.includes('alliance')) return 'event-type-alliance';
+    if (type.includes('join') || type.includes('reconnect')) return 'event-type-join';
+    if (type.includes('left') || type.includes('disconnect') || type.includes('stop')) return 'event-type-leave';
+    if (type.includes('transfer')) return 'event-type-transfer';
+    if (type.includes('craft')) return 'event-type-craft';
+    if (type.includes('upgrade')) return 'event-type-upgrade';
+    if (type.includes('sector') || type.includes('discover')) return 'event-type-sector';
+    return '';
+  }
+
+  function formatEventDescription(e) {
+    switch (e.event) {
+      case 'territory:claimed':
+        return shortKey(e.claimedBy) + ' claimed ' + e.nodeId + ' at (' + e.sector.x + ',' + e.sector.y + ')';
+      case 'structure:built':
+        return shortKey(e.builtBy) + ' built ' + e.structure + ' on ' + e.nodeId;
+      case 'structure:decayed':
+        return e.nodeId + ' decayed (owner: ' + shortKey(e.previousOwner) + ')';
+      case 'alliance:formed':
+        return e.allianceName + ' formed (' + e.members.length + ' members)';
+      case 'player:joined':
+        return shortKey(e.pubkeyHex) + ' joined the game';
+      case 'player:left':
+        return shortKey(e.pubkeyHex) + ' left the game';
+      case 'player:disconnected':
+        return shortKey(e.pubkeyHex) + ' disconnected';
+      case 'player:reconnected':
+        return shortKey(e.pubkeyHex) + ' reconnected (' + e.nodesOwned + ' nodes)';
+      case 'resource:transferred':
+        return shortKey(e.sender) + ' -> ' + shortKey(e.recipient) + ': ' + JSON.stringify(e.resources);
+      case 'craft:completed':
+        return shortKey(e.craftedBy) + ' crafted ' + e.recipeName;
+      case 'upgrade:completed':
+        return shortKey(e.upgradedBy) + ' upgraded ' + e.structure + ' to L' + e.newLevel;
+      case 'sector:discovered':
+        return shortKey(e.discoveredBy) + ' discovered (' + e.sector.x + ',' + e.sector.y + ') [' + e.terrain + ']';
+      case 'sector:event':
+        return '(' + e.sector.x + ',' + e.sector.y + ') ' + e.description;
+      case 'game:started':
+        return 'Game started (grid: ' + e.gridSize + ', tick: ' + e.tickInterval + 'ms)';
+      case 'game:stopped':
+        return 'Game stopped after ' + e.tick + ' ticks';
+      case 'leaderboard:update':
+        return e.leaderboard ? e.leaderboard.length + ' bots ranked' : '';
+      case 'map:overview':
+        return e.exploredSectors + ' sectors, ' + e.totalNodesClaimed + ' claimed';
+      default:
+        return JSON.stringify(e).substring(0, 80);
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Status bar
+  // -----------------------------------------------------------------------
+
+  function updateStatusBar() {
+    if (!world) return;
+    gameStateEl.textContent = 'State: ' + (world.gameState || 'unknown');
+    tickDisplay.textContent = 'Tick: ' + (world.tick || 0);
+    playerCount.textContent = 'Players: ' + (world.players ? world.players.length : 0);
+  }
+
+  // -----------------------------------------------------------------------
+  // Helpers
+  // -----------------------------------------------------------------------
+
+  function findSector(coords) {
+    if (!world || !world.sectors) return null;
+    return world.sectors.find(function (s) {
+      return s.coords.x === coords.x && s.coords.y === coords.y;
+    }) || null;
+  }
+
+  function sectorKey(coords) {
+    return coords.x + ',' + coords.y;
+  }
+
+  function shortKey(hex) {
+    if (!hex) return '???';
+    return hex.substring(0, 8) + '..';
+  }
+
+  var BOT_COLORS = [
+    '#3b82f6', '#10b981', '#f59e0b', '#ef4444',
+    '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'
+  ];
+
+  function getBotColor(pubkeyHex) {
+    if (!pubkeyHex) return '#4b5563';
+    if (!botColors.has(pubkeyHex)) {
+      botColors.set(pubkeyHex, nextColorIndex);
+      nextColorIndex = (nextColorIndex + 1) % BOT_COLORS.length;
+    }
+    return BOT_COLORS[botColors.get(pubkeyHex)];
+  }
+
+  // -----------------------------------------------------------------------
+  // Init
+  // -----------------------------------------------------------------------
+
+  connect();
+
+})();
