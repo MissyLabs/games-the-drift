@@ -117,6 +117,7 @@
       case 'snapshot':
         world = msg.world;
         trackScoreHistory();
+        trackTimeline();
         renderGrid();
         renderTeleporterLinks();
         renderAllianceLinks();
@@ -124,6 +125,7 @@
         renderPlayers();
         renderAlliances();
         renderStats();
+        renderTimeline();
         updateStatusBar();
         if (selectedSector) renderSectorDetails(selectedSector);
         break;
@@ -139,6 +141,8 @@
           world.timestamp = msg.timestamp;
         }
         trackScoreHistory();
+        trackTimeline();
+        renderTimeline();
         recordTickArrival();
         updateStatusBar();
         break;
@@ -691,6 +695,100 @@
     while (toastContainer.children.length > 5) {
       toastContainer.removeChild(toastContainer.firstChild);
     }
+  }
+
+  // -----------------------------------------------------------------------
+  // Production Timeline Tracking + Chart
+  // -----------------------------------------------------------------------
+
+  /** Timeline data: arrays of {tick, production, claims, structures} */
+  var timeline = [];
+  var TIMELINE_MAX = 60; // Keep last 60 data points
+
+  function trackTimeline() {
+    if (!world || !world.sectors) return;
+    var tick = world.tick || 0;
+    var production = 0;
+    var claims = 0;
+    var structures = 0;
+
+    world.sectors.forEach(function (s) {
+      s.nodes.forEach(function (n) {
+        if (n.owner) {
+          claims++;
+          production += n.productionRate || 0;
+        }
+        if (n.structures) structures += n.structures.length;
+      });
+    });
+
+    // Avoid duplicate ticks
+    if (timeline.length > 0 && timeline[timeline.length - 1].tick === tick) {
+      timeline[timeline.length - 1] = { tick: tick, production: production, claims: claims, structures: structures };
+    } else {
+      timeline.push({ tick: tick, production: production, claims: claims, structures: structures });
+      if (timeline.length > TIMELINE_MAX) timeline.shift();
+    }
+  }
+
+  function renderTimeline() {
+    var el = document.getElementById('timeline-chart');
+    if (!el || timeline.length < 2) {
+      if (el) el.innerHTML = '<span style="color:var(--text-dim);font-size:0.7rem">Waiting for data...</span>';
+      return;
+    }
+
+    var w = 310, h = 80, pad = 24;
+    var plotW = w - pad, plotH = h - 16;
+
+    // Determine series: production (cyan), claims (green), structures (blue)
+    var series = [
+      { key: 'production', color: '#06b6d4', label: 'Prod' },
+      { key: 'claims', color: '#10b981', label: 'Claims' },
+      { key: 'structures', color: '#3b82f6', label: 'Struct' }
+    ];
+
+    // Find global max across all series
+    var globalMax = 1;
+    series.forEach(function (s) {
+      timeline.forEach(function (d) {
+        if (d[s.key] > globalMax) globalMax = d[s.key];
+      });
+    });
+
+    var svg = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">';
+
+    // Grid lines
+    for (var g = 0; g <= 4; g++) {
+      var gy = 4 + (plotH / 4) * g;
+      svg += '<line x1="' + pad + '" y1="' + gy + '" x2="' + w + '" y2="' + gy + '" stroke="#374151" stroke-width="0.5"/>';
+    }
+
+    // Y-axis labels
+    svg += '<text x="0" y="12" fill="#6b7280" font-size="8" font-family="monospace">' + globalMax + '</text>';
+    svg += '<text x="0" y="' + (h - 2) + '" fill="#6b7280" font-size="8" font-family="monospace">0</text>';
+
+    // Draw each series
+    series.forEach(function (s) {
+      var points = timeline.map(function (d, i) {
+        var x = pad + (i / (timeline.length - 1)) * plotW;
+        var y = 4 + plotH - (d[s.key] / globalMax) * plotH;
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+
+      svg += '<polyline fill="none" stroke="' + s.color + '" stroke-width="1.5" opacity="0.8" points="' + points + '"/>';
+    });
+
+    svg += '</svg>';
+
+    // Legend
+    var legend = '<div style="display:flex;gap:8px;font-size:0.6rem;margin-top:2px">';
+    series.forEach(function (s) {
+      legend += '<span><span style="display:inline-block;width:8px;height:2px;background:' + s.color + ';vertical-align:middle;margin-right:2px"></span>' + s.label + '</span>';
+    });
+    legend += '</div>';
+
+    el.innerHTML = svg + legend;
   }
 
   // -----------------------------------------------------------------------

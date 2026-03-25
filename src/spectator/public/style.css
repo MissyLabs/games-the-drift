@@ -742,6 +742,16 @@ kbd {
   margin-left: 4px;
 }
 
+/* Production timeline chart */
+#timeline-chart {
+  min-height: 80px;
+}
+
+#timeline-chart svg {
+  width: 100%;
+  height: auto;
+}
+
 /* Alliance overlay */
 #alliance-overlay {
   position: absolute;
