@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (594 tests)
+- [x] Tests passing (645 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -123,6 +123,32 @@
 - [x] Player auto-reconnect triggered from action loop when host lost
 - [x] Actual challenge type recorded in claim events (was hardcoded)
 
+## Session 7 Improvements
+
+### Robustness Hardening
+- [x] Join rate limiting (10s cooldown) prevents reconnect spam
+- [x] Sector overcrowding cap (20 players per sector)
+- [x] Long-session memory cleanup every 50 ticks
+- [x] Pubkey format validation (64-char hex) on all message types
+- [x] Enhanced session summary with detailed stats
+
+### Bug Fixes
+- [x] Co-build scoring now actually tracks allied builds (was always 0)
+- [x] `as any` → `as StructureType` in build queue restoration
+- [x] Unknown DM type log upgraded to console.warn
+
+### Player Bot Improvements
+- [x] Graceful leave: sends player:leave broadcast before shutdown
+- [x] Overcrowding resilience: 10s timeout + fallback sector selection
+- [x] Explorer chooseFallbackSector() for rejected sector entries
+
+### Test Expansion (596 → 645)
+- [x] 13 join rate limiting and overcrowding tests
+- [x] 15 alliance expiry and scoring correctness tests
+- [x] 7 co-build detection tests
+- [x] 11 pubkey format validation tests
+- [x] 3 explorer fallback sector tests
+
 ## How to Run
 
 ```bash
@@ -132,7 +158,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (594 tests, ~17s)
+# Run tests (645 tests, ~17s)
 npm test
 
 # Start a game host

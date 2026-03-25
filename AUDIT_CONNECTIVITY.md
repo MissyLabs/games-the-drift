@@ -145,6 +145,8 @@ executing.  The pipeline for each DM is:
 | Network partition | Leyline handles with inbox/relay |
 | Peer discovery failure | Fallback to broadcast listening |
 | Rate-limited player | 30s cooldown, all DMs silently rejected |
+| Reconnect spam | 10s cooldown on player:join per pubkey |
+| Sector overcrowded | Entry rejected, player bot falls back to next sector |
 
 ## Verified Connectivity Paths
 - Host startup -> seed node connection -> service registration
@@ -157,3 +159,6 @@ executing.  The pipeline for each DM is:
 - Reconnection flow: player re-join -> trust re-grant -> state re-send -> spectator notified
 - Sector discovery flow: player enters new sector -> lazy generation -> sector:discovered spectator event
 - Bounds checking: sector:enter for out-of-bounds coordinates rejected with warning
+- Graceful leave: player broadcasts player:leave before stop (session 7)
+- Overcrowding: sector:enter rejected for full sectors, player falls back (session 7)
+- Join rate limiting: rapid joins within 10s cooldown silently rejected (session 7)

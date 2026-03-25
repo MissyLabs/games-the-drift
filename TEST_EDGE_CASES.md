@@ -212,18 +212,63 @@
 - **Stats before start**: getStats returns zeroed metrics pre-start
 - **Stats with radius**: Custom exploreRadius doesn't break stats
 
+### Join Rate Limiting (Session 7)
+- **Within cooldown**: Join within 10s of previous join is rejected
+- **Cooldown expired**: Join after 10s is accepted
+- **First join**: No prior record = always accepted
+
+### Sector Overcrowding (Session 7)
+- **Full sector**: Entry rejected when MAX_PLAYERS_PER_SECTOR reached
+- **Room available**: Entry accepted when below cap
+- **Already subscribed**: Re-entry not blocked (skip overcrowding check)
+- **Disconnect frees slot**: Clearing subscribedSectors reduces sector count
+- **Player leaving opens slot**: Count decreases when player leaves
+
+### Long-Session Memory Cleanup (Session 7)
+- **Departed player maps pruned**: lastSectorEnterTime, coBuildsCount, resourceTransfersCount
+- **Stale join times pruned**: Entries older than 5 minutes removed
+- **Active player data preserved**: Cleanup doesn't touch registered players
+- **Empty maps safe**: Cleanup on empty maps is a no-op
+
+### Co-Build Detection (Session 7)
+- **Ally in same sector**: Co-build detected
+- **Ally in different sector**: Not a co-build
+- **No alliance**: Not a co-build
+- **Non-allied player**: Not a co-build even if in same sector
+- **Multiple alliances**: Checks all alliances for matching ally
+- **Self-detection prevented**: Builder is not their own co-builder
+- **Disconnected ally**: Cleared sectors mean no co-build
+
+### Pubkey Format Validation (Session 7)
+- **Valid 64-char hex**: Accepted (lowercase, uppercase, mixed)
+- **Short pubkey**: Rejected with format error
+- **Non-hex characters**: Rejected with format error
+- **Too-long pubkey**: Rejected with format error
+- **Empty string**: Caught by missing field check
+
+### Explorer Fallback (Session 7)
+- **Nearest unvisited**: Returns closest unvisited sector via spiral
+- **Skips first ring**: When ring-1 fully visited, returns ring-2
+- **Overcrowding recovery**: Player times out after 10s without sector:state
+
+### Alliance Expiry (Session 7)
+- **Never expires**: expiresAtTick=0 never triggers expiry
+- **Exact tick**: Expires when currentTick >= expiresAtTick
+- **Multi-expiry**: Multiple alliances can expire on same tick
+- **Non-expiring preserved**: Alliance with duration=0 survives past other expiries
+
+### Session-End Scoring (Session 7)
+- **Zero activity**: All zero inputs → zero overall score
+- **Mixed activity**: Correct weighted formula verified
+- **Tick 0 join**: ticksPlayed = 0 for same-tick join
+- **Long session**: ticksPlayed handles 100,000+ ticks
+
 ## Edge Cases Not Yet Covered (Future Work)
 
 ### Network-Level
 - Network partition and reconciliation
 - Host failover (multi-host model)
 
-### Game Logic
-- Rapid join/leave cycling (reconnect spam)
-- Sector overcrowding (>20 bots per sector)
-- Very long game sessions (thousands of ticks)
-
 ### Ledger
 - Ledger entry ordering under concurrent writes
 - Ledger consensus quorum failures
-- Session summary correctness after extended play

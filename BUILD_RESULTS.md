@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 594 passed, 0 failed
-- **Test Files**: 28
+- **Tests**: 645 passed, 0 failed
+- **Test Files**: 32
 - **Duration**: ~17 seconds (includes 16s challenge solvability)
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,9 +26,9 @@
 ## Architecture Summary
 
 ```
-src/ (18 files, ~7,100 lines)
+src/ (18 files, ~7,400 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, 2000+ lines)
+    drift-host.ts          -- Main host bot (MagicNode composition, 2200+ lines)
     world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
     challenge-generator.ts -- 3 challenge types + unified solver/verifier
     sector-manager.ts      -- Lazy sector generation, build queue, 4 structure types
@@ -36,21 +36,21 @@ src/ (18 files, ~7,100 lines)
     spectator-publisher.ts -- 17 event types including sector discovery
     state-persistence.ts   -- Crash recovery via JSON snapshots
   player/
-    drift-player.ts        -- Autonomous player bot with alliance + crafting
-    explorer.ts            -- Infinite world spiral exploration strategy
+    drift-player.ts        -- Autonomous player bot with alliance + crafting + graceful leave
+    explorer.ts            -- Infinite world spiral exploration with fallback sectors
     solver.ts              -- Multi-type challenge solver
     builder.ts             -- Multi-structure + upgrade + crafting strategy
   shared/
     types.ts               -- 65+ type exports
-    messages.ts            -- Ed25519 signing, canonical JSON, wire format
+    messages.ts            -- Ed25519 signing, canonical JSON, wire format, pubkey validation
     scoring.ts             -- Weighted territory/exploration/cooperation scoring
     reputation.ts          -- Cross-game reputation derivation from ledger entries
-    constants.ts           -- 55+ game constants including anti-cheat limits
+    constants.ts           -- 57+ game constants including anti-cheat limits
   bin/
     start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius)
-    start-player.ts        -- CLI player entry point
+    start-player.ts        -- CLI player entry point (--port, --data)
 
-test/ (28 files, ~8,662 lines)
+test/ (32 files, ~9,600 lines)
 ```
 
 ## Feature Summary
@@ -98,3 +98,14 @@ test/ (28 files, ~8,662 lines)
 - Player auto-reconnect triggered from action loop
 - Actual challenge type recorded in claim events (was hardcoded)
 - DM queue drained on graceful shutdown
+
+### Robustness & Scoring (Session 7)
+- Join rate limiting (JOIN_COOLDOWN_MS = 10s) prevents reconnect spam
+- Sector overcrowding cap (MAX_PLAYERS_PER_SECTOR = 20)
+- Long-session memory cleanup every 50 ticks (stale map pruning)
+- Enhanced session summary with detailed stats (ticks played, structures, etc.)
+- Co-build scoring now actually tracks builds in sectors with allied players
+- Player bot sends player:leave on graceful stop
+- Player bot detects sector entry rejection via 10s timeout + fallback sector
+- Pubkey format validation (64-char hex) on all message types
+- Code quality: `as any` → `as StructureType`, unknown DM type → console.warn

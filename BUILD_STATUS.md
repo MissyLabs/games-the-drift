@@ -1,59 +1,57 @@
 # BUILD STATUS
 
-## Session 6 - 2026-03-25
+## Session 7 - 2026-03-25
 
-### Status: CONCURRENCY HARDENED & REPUTATION INTEGRATED
+### Status: ROBUSTNESS HARDENED & SCORING FIXED
 
-### What Changed in Session 6
+### What Changed in Session 7
 
-1. **DM serialisation queue (race condition fix)**:
-   - All incoming DMs now processed through a promise-based serialisation queue
-   - Prevents race condition where two players submit solutions for the same node simultaneously
-   - Both passing the owner-null check was possible before; now first-come-first-claimed
-   - Queue uses `.then(handler, handler)` pattern to survive errors without breaking the chain
+1. **Join rate limiting (reconnect spam protection)**:
+   - JOIN_COOLDOWN_MS (10s) prevents rapid join/reconnect cycling
+   - lastJoinTime map tracks per-player timestamps
+   - Rate check applied before any trust or state changes
 
-2. **Tick overlap guard**:
-   - Boolean `tickProcessing` flag prevents concurrent tick execution
-   - If a tick takes longer than the interval, subsequent ticks are skipped with a warning
-   - `processTick()` wraps `processTickInner()` with try/finally to ensure flag reset
+2. **Sector overcrowding mechanics**:
+   - MAX_PLAYERS_PER_SECTOR (20) caps concurrent players per sector
+   - Already-subscribed players bypass the check (no false blocking)
+   - Rejected entries logged with sector key and player ID
 
-3. **Configurable explore radius**:
-   - `DriftHostOptions.exploreRadius` passed through to SectorManager and isInBounds
-   - CLI supports `--radius=N` flag (0 = use constant default)
-   - `isInBounds()` accepts optional radius override parameter
+3. **Long-session memory cleanup**:
+   - cleanupStaleMaps() runs every 50 ticks
+   - Prunes: lastSectorEnterTime, lastJoinTime (>5min), coBuildsCount, resourceTransfersCount
+   - Only removes entries for departed players; active players untouched
 
-4. **Cross-game reputation computer**:
-   - `computeReputationFromLedger()` derives reputation from ledger entries per §1.2.6 spec
-   - Covers territory (claims, structures, decay), exploration (first entry, unique sectors), cooperation (alliances, transfers)
-   - Deterministic: same entries in same order = same scores on any network node
-   - `computePlayerReputation()` for single-player queries
+4. **Co-build scoring fix**:
+   - coBuildsCount was never incremented during gameplay (always 0)
+   - Now incremented when a build completes in a sector where an allied player is present
+   - Cooperation scoring now reflects actual cooperative play
 
-5. **Host operational diagnostics**:
-   - `getStats()` returns HostStats snapshot: game state, uptime, player/sector/node/structure counts
-   - Includes internal queue sizes (dedup cache, cooldowns, build queue) for monitoring
-   - Safe to call before `start()` (returns zeroed metrics)
+5. **Player bot improvements**:
+   - Sends player:leave broadcast on graceful stop (triggers host session summary)
+   - Detects sector entry rejection via 10s timeout (overcrowding, rate limiting)
+   - chooseFallbackSector() on Explorer finds nearest unvisited sector via spiral
+   - currentSectorState cleared on sector change, restored on sector:state receipt
 
-6. **Bug fixes**:
-   - Challenge type in claim events now uses actual node challenge type instead of hardcoded `'hash-preimage'`
-   - DM queue drained during graceful shutdown before final state save
-   - Player bot auto-triggers reconnect from action loop when host is lost
+6. **Pubkey format validation**:
+   - isValidPubkeyHex() checks 64-char hex string (case-insensitive regex)
+   - Applied to: player:join, player:leave, challenge:solution, build:request, sector:enter
+   - Rejects malformed pubkeys before game logic processes them
 
-7. **Scoring counter persistence**:
-   - coBuildsCount and resourceTransfersCount now survive crash recovery
-   - firstSectorVisitors set persisted for exploration scoring accuracy
-   - Previously these were lost on host restart, causing score drift
+7. **Enhanced session summary**:
+   - Now includes: nodesOwned, structuresBuilt, maxLevelStructures, sectorsExplored,
+     alliancesFormed, coBuilds, resourceTransfers, ticksPlayed
+   - ticksPlayed derived from currentTick - joinedTick
 
 8. **Code quality**:
-   - Extracted optimization challenge magic numbers to named constants
-   - Fixed bare catch in craft DM send (now logs errors)
-   - Added --data CLI option to player bot
+   - `as any` → `as StructureType` in build queue restoration
+   - Unknown DM type log upgraded from console.log to console.warn
 
-9. **Test expansion**: 559 → 596 tests (+37)
-   - 12 concurrency tests (DM queue, tick overlap, configurable radius, atomicity)
-   - 17 reputation tests (ledger derivation, determinism, edge cases)
-   - 2 host stats tests
-   - 4 edge case tests (resource overflow, decay, build queue)
-   - 2 state persistence tests (scoring counters, first visitors)
+9. **Test expansion**: 596 → 645 tests (+49)
+   - 13 session 7 hardening tests (join rate limiting, overcrowding, cleanup, summary)
+   - 15 session 7 edge case tests (alliance expiry, scoring, long sessions)
+   - 7 co-build detection tests
+   - 11 pubkey format validation tests
+   - 3 Explorer fallback sector tests
 
 ### Completed Components
 
@@ -61,12 +59,12 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 594 tests, all passing (~17s)
+- [x] 645 tests, all passing (~17s)
 
 #### Shared Modules
 - [x] Types (65+ exports: game types, alliance types, sector events, upgrades, crafting)
-- [x] Constants (55+ exports: game mechanics, costs, tags, scoring, security, recipes, anti-cheat)
-- [x] Message helpers with Ed25519 signing, canonical JSON, nonce, validation
+- [x] Constants (57+ exports: game mechanics, costs, tags, scoring, security, recipes, anti-cheat)
+- [x] Message helpers with Ed25519 signing, canonical JSON, nonce, validation, pubkey format check
 - [x] Scoring system (territory, exploration, cooperation — all active with real data)
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
 
@@ -79,20 +77,24 @@
 - [x] Spectator publisher (17 event types: territory, structures, alliances, leaderboard, lifecycle, discovery)
 - [x] State persistence (JSON snapshots for crash recovery, includes dynamic sectors)
 - [x] Operational diagnostics (getStats for monitoring)
+- [x] Join rate limiting (10s cooldown)
+- [x] Sector overcrowding protection (20 player cap)
+- [x] Long-session memory cleanup (every 50 ticks)
+- [x] Co-build tracking (allied player in same sector)
 
 #### Player Bot
-- [x] DriftPlayer class (MagicNode composition, autonomous play, auto-reconnect from action loop)
-- [x] Explorer (infinite world spiral navigation, terrain-aware, unvisited preference)
+- [x] DriftPlayer class (MagicNode composition, autonomous play, auto-reconnect)
+- [x] Explorer (infinite world spiral navigation, terrain-aware, fallback sector selection)
 - [x] Solver (multi-type challenge solving, concurrency guard)
 - [x] Builder (multi-structure + upgrade + crafting strategy)
 - [x] Alliance negotiation (auto-propose to nearby, auto-accept proposals)
-- [x] Upgrade requests (autonomous structure level upgrades)
-- [x] Crafting requests (autonomous recipe selection based on resource needs)
+- [x] Graceful leave (player:leave broadcast on stop)
+- [x] Overcrowding resilience (10s timeout + fallback sector)
 
 #### Security
 - [x] Replay protection (SHA-256 dedup + nonce + timestamp validation)
 - [x] Application-level Ed25519 signature verification
-- [x] Message field validation
+- [x] Message field validation + pubkey format validation
 - [x] Cooldown system for rate-limited players
 - [x] Sender envelope verification
 - [x] Per-tick invalid request tracking
@@ -103,7 +105,9 @@
 - [x] World bounds checking (configurable MAX_EXPLORE_RADIUS)
 - [x] DM serialisation queue (prevents concurrent claim race conditions)
 - [x] Tick overlap guard (prevents concurrent tick processing)
-- [x] Graceful shutdown DM queue drain
+- [x] Join rate limiting (10s cooldown per pubkey)
+- [x] Sector overcrowding cap (20 players per sector)
+- [x] Long-session memory cleanup (every 50 ticks)
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -123,38 +127,29 @@
 - [x] Multiple challenge types (hash-preimage, optimization, pattern-match)
 - [x] Crafting chain system (4 recipes, level-gated, timed completion)
 - [x] Player bot auto-reconnect with exponential backoff
-- [x] Crafting spectator events (craft:completed, player:disconnected)
-- [x] Craft queue persistence in state snapshots
-- [x] Challenge solvability verified end-to-end for all types
-- [x] Infinite world with dynamic sector loading (beyond 3x3 grid)
-- [x] Resource balance caps and overflow protection
-- [x] Sector discovery spectator events
-- [x] Distance-based difficulty scaling (+1 per 5 sectors, max +5)
-- [x] Distance-based production bonus (+1 per 10 sectors, max +2)
-- [x] Terrain-aware explorer (crystalline > volcanic > unknown > barren)
+- [x] Infinite world with dynamic sector loading
 - [x] Cross-game reputation (ledger-derived, deterministic)
 - [x] Configurable explore radius (host options + CLI)
-- [x] Host operational metrics (getStats)
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 596/596 passing (28 test files)
+- Tests: 645/645 passing (32 test files)
 - Leyline SDK: built and integrated
-- Commits: 81 on master
-- Source: 18 files, ~7,200 lines
-- Tests: 28 files, ~8,714 lines
+- Commits: 88 on master
+- Source: 18 files, ~7,400 lines
+- Tests: 32 files, ~9,600 lines
 
 ### Remaining Work for Future Sessions
 1. Performance profiling under load
 2. End-to-end network integration test (multi-process)
 3. Host failover / multi-host model
 4. Network partition handling
-5. Sector overcrowding mechanics
+5. Ledger entry ordering under concurrent writes
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
 - Leyline SDK in ./leyline/ (already built)
-- 74 commits on master branch
 - State persistence snapshots saved to data directory
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
+- Long-session cleanup runs every 50 ticks automatically

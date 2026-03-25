@@ -142,6 +142,31 @@
 - Deterministic: same entries → same scores across all network nodes
 - Covers territory, exploration, and cooperation scoring categories
 
+### Pubkey Format Validation (Session 7)
+- **Status**: IMPLEMENTED
+- All pubkeyHex fields validated as 64-character hex strings (case-insensitive)
+- Applied to: player:join, player:leave, challenge:solution, build:request, sector:enter
+- Rejects malformed pubkeys before game logic processes them
+- Prevents potential issues from invalid key formats
+
+### Join Rate Limiting (Session 7)
+- **Status**: IMPLEMENTED
+- JOIN_COOLDOWN_MS (10,000ms / 10s) between join messages per pubkey
+- Prevents reconnection spam attacks that could overwhelm the host
+- Rate limit applied before any trust or state changes
+
+### Sector Overcrowding Protection (Session 7)
+- **Status**: IMPLEMENTED
+- MAX_PLAYERS_PER_SECTOR (20) limits concurrent players per sector
+- Already-subscribed players not blocked on re-entry
+- Prevents resource exhaustion from sector overload
+
+### Long-Session Memory Safety (Session 7)
+- **Status**: IMPLEMENTED
+- cleanupStaleMaps() runs every 50 ticks
+- Prunes: lastSectorEnterTime, lastJoinTime, coBuildsCount, resourceTransfersCount
+- Prevents unbounded memory growth during very long game sessions
+
 ## Security Concerns
 
 ### Low Priority
@@ -172,3 +197,7 @@
 | Simultaneous claims | DM serialisation queue | DONE |
 | Tick overlap | Boolean processing guard | DONE |
 | Shutdown corruption | DM queue drain before save | DONE |
+| Reconnect spam | JOIN_COOLDOWN_MS (10s) per pubkey | DONE |
+| Sector overload | MAX_PLAYERS_PER_SECTOR (20) cap | DONE |
+| Malformed pubkeys | 64-char hex validation on all types | DONE |
+| Long-session memory leak | Periodic stale map cleanup (every 50 ticks) | DONE |

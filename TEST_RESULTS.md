@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 594
-- **Passing**: 594
+- **Total Tests**: 645
+- **Passing**: 645
 - **Failing**: 0
-- **Test Files**: 28
+- **Test Files**: 32
 - **Duration**: ~17 seconds
-- **Last Run**: Session 6
+- **Last Run**: Session 7
 
 ## Test Files
 
@@ -19,6 +19,7 @@
 | challenge.test.ts | 22 | SHA-256 hash preimage, difficulty, solution verification |
 | challenge-types.test.ts | 28 | Optimization, pattern-match, unified solver/verifier |
 | challenge-solvability.test.ts | 5 | End-to-end solvability for all challenge types |
+| co-build.test.ts | 7 | Co-build detection: ally presence, alliances, disconnects |
 | concurrency.test.ts | 12 | DM serialisation, tick overlap, configurable radius, atomicity |
 | crafting.test.ts | 25 | Recipes, craft queue, validation, level gates, messages |
 | disconnect.test.ts | 13 | Decay, reconnect, cancellation, state preservation |
@@ -29,14 +30,17 @@
 | integration.test.ts | 15 | Full game flow: explore → solve → claim → build → score |
 | messages.test.ts | 22 | Canonical JSON, sign/verify, wire encoding |
 | multi-player-integration.test.ts | 9 | Competition, scoring, full game scenario |
-| player.test.ts | 29 | DriftPlayer construction, strategy modules |
-| player-bot.test.ts | 35 | Explorer, solver, builder autonomous behavior |
+| player.test.ts | 35 | Explorer (incl. fallback), solver, builder strategy modules |
+| player-bot.test.ts | 35 | DriftPlayer construction, autonomous behavior |
+| pubkey-validation.test.ts | 11 | Pubkey format validation: length, hex chars, edge cases |
 | reputation.test.ts | 17 | Cross-game reputation derivation from ledger entries |
 | resource-caps.test.ts | 4 | MAX_RESOURCE_BALANCE production/crafting caps |
 | resource-transfer.test.ts | 14 | Transfer validation, balance updates |
 | scoring.test.ts | 16 | Score calculation, weights, sub-categories |
 | sector-manager.test.ts | 33 | Sector CRUD, build queue, upgrades |
-| security.test.ts | 27 | Replay protection, dedup, timestamp, signatures |
+| security.test.ts | 30 | Replay protection, dedup, timestamp, signatures, pubkey format |
+| session7-hardening.test.ts | 13 | Join rate limiting, overcrowding, cleanup, session summary |
+| session7-edge-cases.test.ts | 15 | Alliance expiry, scoring correctness, long sessions |
 | spectator.test.ts | 17 | Spectator event publishing with mock MagicNode |
 | state-persistence.test.ts | 14 | Snapshot save/load, Sets, craft queue, dynamic sectors |
 | tick-processor.test.ts | 20 | Resources, decay, builds, crafting per tick |
@@ -45,7 +49,7 @@
 
 ## Test Categories
 
-### Unit Tests (~400)
+### Unit Tests (~430)
 - World generator determinism and correctness
 - Challenge generation and solution verification (3 types)
 - Sector manager CRUD operations
@@ -55,6 +59,7 @@
 - Builder, solver, explorer strategy modules
 - State persistence serialization roundtrip
 - Cross-game reputation computation from ledger entries
+- Pubkey format validation
 
 ### Integration Tests (~90)
 - Full game flow: join → explore → solve → claim → build → score
@@ -63,7 +68,7 @@
 - Disconnect/reconnect with state preservation
 - Crafting with resource deduction and output
 
-### Edge Case Tests (~104)
+### Edge Case Tests (~125)
 - Wall decay resistance
 - Simultaneous claim attempts
 - Max structures per node
@@ -76,3 +81,11 @@
 - Configurable explore radius
 - Cross-game reputation determinism
 - Host stats before/after initialization
+- Join rate limiting (reconnect spam)
+- Sector overcrowding interactions
+- Long-session memory cleanup
+- Alliance expiry during tick processing
+- Co-build detection with alliances
+- Session-end scoring correctness
+- Explorer fallback sector selection
+- Pubkey format edge cases
