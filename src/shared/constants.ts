@@ -117,6 +117,19 @@ export const TERRAIN_RESOURCES: Record<string, string[]> = {
 export const CHALLENGE_DIFFICULTY_BASE = 18;
 
 // ---------------------------------------------------------------------------
+// Security / replay protection
+// ---------------------------------------------------------------------------
+
+/** Maximum age (in ms) before a signed message timestamp is considered stale. */
+export const MESSAGE_MAX_AGE_MS = 120_000; // 2 minutes
+
+/** Maximum number of recent message hashes to retain for dedup. */
+export const DEDUP_CACHE_SIZE = 10_000;
+
+/** How often (in ms) to prune the dedup cache of expired entries. */
+export const DEDUP_PRUNE_INTERVAL_MS = 60_000;
+
+// ---------------------------------------------------------------------------
 // Pub/sub tags
 // ---------------------------------------------------------------------------
 

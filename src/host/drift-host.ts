@@ -14,6 +14,7 @@
  */
 
 import { MagicNode, type MagicNodeEvents, type DirectEnvelope, hexToPublicKey } from 'leyline';
+import { createHash } from 'crypto';
 import type {
   PlayerState,
   SectorState,
@@ -45,6 +46,8 @@ import {
   MAX_STRUCTURES_PER_NODE,
   CHALLENGE_DIFFICULTY_BASE,
   EXTRACTOR_BUILD_COST,
+  MESSAGE_MAX_AGE_MS,
+  DEDUP_CACHE_SIZE,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -431,16 +434,24 @@ export class DriftHost {
 
     const alliancesFormed = this.getPlayerAlliances(pubkey).length;
 
+    // Count max-level structures
+    let maxLevelStructures = 0;
+    for (const { node } of owned) {
+      maxLevelStructures += node.structures.filter(
+        (s) => s.buildProgress >= 100 && s.level >= 3,
+      ).length;
+    }
+
     return calculateScore({
       pubkeyHex: pubkey,
       nodesOwned: owned.length,
       structuresBuilt,
-      maxLevelStructures: 0,
+      maxLevelStructures,
       firstSectorEntries: 0,
       uniqueSectorsVisited: player.sectorsExplored.size,
       alliancesFormed,
-      coBuilds: 0,
-      resourceTransfers: 0,
+      coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
+      resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
     });
   }
 
@@ -584,8 +595,35 @@ export class DriftHost {
    */
   private async handleDirectMessage(envelope: DirectEnvelope): Promise<void> {
     try {
-      const payload = decodePayload<{ type: string }>(envelope.payload);
+      // Replay protection: reject duplicate messages
+      if (this.isDuplicate(envelope.payload)) {
+        console.warn(`[DriftHost] Duplicate message rejected from ${(envelope.senderPubkeyHex ?? '').slice(0, 16)}...`);
+        return;
+      }
+
+      const payload = decodePayload<{ type: string; timestamp?: number; signature?: string }>(envelope.payload);
       const senderPubkey = envelope.senderPubkeyHex ?? '';
+
+      // Timestamp validation: reject stale or future-dated messages
+      if (!this.isTimestampValid(payload.timestamp)) {
+        console.warn(`[DriftHost] Stale/future message rejected from ${senderPubkey.slice(0, 16)}... (ts: ${payload.timestamp})`);
+        this.trackInvalidRequest(senderPubkey);
+        return;
+      }
+
+      // Application-level signature verification for signed message types
+      const signedTypes = ['challenge:solution', 'build:request', 'upgrade:request', 'alliance:accept', 'alliance:leave', 'resource:transfer'];
+      if (signedTypes.includes(payload.type) && payload.signature) {
+        const sigValid = await this.verifyMessageSignature(
+          payload as Record<string, unknown>,
+          senderPubkey,
+        );
+        if (!sigValid) {
+          console.warn(`[DriftHost] Invalid signature on ${payload.type} from ${senderPubkey.slice(0, 16)}...`);
+          this.trackInvalidRequest(senderPubkey);
+          return;
+        }
+      }
 
       // Security: verify sender is a registered player (except for sector:enter
       // which can come from freshly-joined players still being processed)
@@ -593,9 +631,6 @@ export class DriftHost {
         console.warn(`[DriftHost] DM from unregistered player: ${senderPubkey.slice(0, 16)}...`);
         return;
       }
-
-      // Security: track invalid request counts for rate limiting
-      const invalidKey = `invalid:${senderPubkey}`;
 
       switch (payload.type) {
         case 'challenge:solution': {
@@ -685,12 +720,85 @@ export class DriftHost {
   /** Track invalid requests per player per tick for rate limiting. */
   private invalidRequestCounts: Map<string, number> = new Map();
 
+  /**
+   * Dedup cache: maps message content hash → timestamp of first receipt.
+   * Prevents replay attacks by rejecting duplicate messages within the
+   * MESSAGE_MAX_AGE_MS window.
+   */
+  private readonly dedupCache: Map<string, number> = new Map();
+
+  /** Counter for co-builds per player (pubkey → count). */
+  private readonly coBuildsCount: Map<string, number> = new Map();
+
+  /** Counter for resource transfers per player (pubkey → count). */
+  private readonly resourceTransfersCount: Map<string, number> = new Map();
+
   private trackInvalidRequest(pubkey: string): void {
     const count = (this.invalidRequestCounts.get(pubkey) ?? 0) + 1;
     this.invalidRequestCounts.set(pubkey, count);
     if (count >= 10) {
       console.warn(`[DriftHost] Player ${pubkey.slice(0, 16)}... exceeded invalid request limit (${count})`);
       // Could implement temporary cooldown here
+    }
+  }
+
+  /**
+   * Compute a SHA-256 hash of the raw message payload for dedup.
+   * Returns hex string.
+   */
+  private computeMessageHash(payload: Uint8Array): string {
+    return createHash('sha256').update(payload).digest('hex');
+  }
+
+  /**
+   * Check if a message is a duplicate. Returns true if the message was
+   * already seen (and should be rejected).
+   */
+  private isDuplicate(payloadBytes: Uint8Array): boolean {
+    const hash = this.computeMessageHash(payloadBytes);
+    if (this.dedupCache.has(hash)) {
+      return true;
+    }
+    this.dedupCache.set(hash, Date.now());
+
+    // Prune if cache is too large
+    if (this.dedupCache.size > DEDUP_CACHE_SIZE) {
+      const cutoff = Date.now() - MESSAGE_MAX_AGE_MS;
+      for (const [key, ts] of this.dedupCache) {
+        if (ts < cutoff) this.dedupCache.delete(key);
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Validate that a message timestamp is within acceptable bounds.
+   * Returns true if the timestamp is valid (not too old, not too far in the future).
+   */
+  private isTimestampValid(timestamp: number | undefined): boolean {
+    if (timestamp === undefined) return true; // Messages without timestamps are allowed (backwards compat)
+    const now = Date.now();
+    const age = now - timestamp;
+    // Reject if older than MESSAGE_MAX_AGE_MS or more than 30s in the future
+    return age <= MESSAGE_MAX_AGE_MS && age >= -30_000;
+  }
+
+  /**
+   * Verify the Ed25519 application-level signature on a signed message payload.
+   * Returns true if the signature is valid or if verification is skipped.
+   */
+  private async verifyMessageSignature(
+    payload: Record<string, unknown>,
+    senderPubkeyHex: string,
+  ): Promise<boolean> {
+    const signature = payload['signature'] as string | undefined;
+    if (!signature) return true; // No signature to verify (unsigned message type)
+
+    try {
+      const pubkeyBytes = hexToPublicKey(senderPubkeyHex);
+      return await verifyPayload(payload, signature, pubkeyBytes);
+    } catch {
+      return false;
     }
   }
 
@@ -880,6 +988,12 @@ export class DriftHost {
       },
       signature: '',
     });
+
+    // Track resource transfers for scoring
+    this.resourceTransfersCount.set(
+      senderPubkey,
+      (this.resourceTransfersCount.get(senderPubkey) ?? 0) + 1,
+    );
 
     console.log(`[DriftHost] Resource transfer: ${senderPubkey.slice(0, 8)}... -> ${payload.recipientPubkeyHex.slice(0, 8)}...`);
   }
@@ -1239,6 +1353,12 @@ export class DriftHost {
     // Reset per-tick rate limiting counters
     this.invalidRequestCounts.clear();
 
+    // Prune old dedup cache entries
+    const dedupCutoff = Date.now() - MESSAGE_MAX_AGE_MS;
+    for (const [key, ts] of this.dedupCache) {
+      if (ts < dedupCutoff) this.dedupCache.delete(key);
+    }
+
     // Broadcast the tick heartbeat.
     await this.node
       .broadcast([GAME_TAG], encodePayload(createTickUpdate(this.currentTick)))
@@ -1585,16 +1705,23 @@ export class DriftHost {
 
     const alliancesFormed = this.getPlayerAlliances(pubkey).length;
 
+    let maxLevelStructures = 0;
+    for (const { node } of owned) {
+      maxLevelStructures += node.structures.filter(
+        (s) => s.buildProgress >= 100 && s.level >= 3,
+      ).length;
+    }
+
     const scoreInput: ScoreInput = {
       pubkeyHex: pubkey,
       nodesOwned: owned.length,
       structuresBuilt,
-      maxLevelStructures: 0,
+      maxLevelStructures,
       firstSectorEntries: 0,
       uniqueSectorsVisited: player.sectorsExplored.size,
       alliancesFormed,
-      coBuilds: 0,
-      resourceTransfers: 0,
+      coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
+      resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
     };
 
     const score = calculateScore(scoreInput);
