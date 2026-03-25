@@ -62,20 +62,18 @@ import {
   decodePayload,
   createWorldInit,
   createNodeClaimed,
-  createBuildComplete,
   createBuildRejected,
   createAlreadyClaimed,
-  createResourceProduced,
   createTickUpdate,
-  createCraftComplete,
   createCraftRejected,
 } from '../shared/messages.js';
-import { generateWorld, generateSeed, generateChallenge } from './world-generator.js';
+import { generateWorld, generateSeed } from './world-generator.js';
 import { verifySolution, verifyAnySolution } from './challenge-generator.js';
 import { SectorManager, getBuildCost } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
 import { StatePersistence, type GameSnapshot } from './state-persistence.js';
+import { TickResultHandler, type TickResultContext } from './tick-result-handler.js';
 // scoring is now handled by ScoreManager
 
 // ---------------------------------------------------------------------------
@@ -149,6 +147,7 @@ export class DriftHost {
   private tickProcessor!: TickProcessor;
   private spectator!: SpectatorPublisher;
   private readonly dmValidator: DmValidator;
+  private readonly tickResultHandler = new TickResultHandler();
 
   // -------------------------------------------------------------------------
   // Game state
@@ -1462,248 +1461,26 @@ export class DriftHost {
     // --- Core game processing ---
     const result = this.tickProcessor.processTick(this.currentTick);
 
-    // --- Resource income notifications ---
-    for (const [pubkey, production] of result.resourcesProduced) {
-      const player = this.players.get(pubkey);
-      if (!player) continue;
+    // --- Delegate all tick-result processing to the handler ---
+    const ctx: TickResultContext = {
+      node: this.node,
+      players: this.players,
+      sectorManager: this.sectorManager,
+      allianceManager: this.allianceManager,
+      scoreManager: this.scoreManager,
+      spectator: this.spectator,
+      persistence: this.persistence,
+      tickProcessor: this.tickProcessor,
+      playerManager: this.playerManager,
+      log: this.log,
+      seed: this.seed,
+      currentTick: this.currentTick,
+      getPlayerAlliances: (p) => this.getPlayerAlliances(p),
+      countActiveBotsInSector: (sk) => this.countActiveBotsInSector(sk),
+      recordLedgerEntry: (entry) => this.recordLedgerEntry(entry),
+    };
 
-      const resourceMsg = createResourceProduced(
-        this.currentTick,
-        production.resources,
-        production.details,
-      );
-
-      await this.node
-        .sendDirect(player.peerId, encodePayload(resourceMsg), pubkey)
-        .catch((err: unknown) =>
-          this.log.error(
-            `Failed to send resource DM to ${pubkey.slice(0, 16)}...`,
-          ),
-        );
-    }
-
-    // --- Decay events ---
-    for (const decay of result.decayedNodes) {
-      // Persist the decay record.
-      await this.recordLedgerEntry({
-        type: 'drift:decay',
-        tick: this.currentTick,
-        timestamp: Date.now(),
-        data: {
-          nodeId: decay.nodeId,
-          sectorKey: decay.sectorKey,
-          previousOwner: decay.owner,
-        },
-        signature: '',
-      });
-
-      // Generate a fresh challenge now that the node is unclaimed.
-      const found = this.sectorManager.findNode(decay.nodeId);
-      if (found && found.node.challenge === null) {
-        // Count active bots in this sector for dynamic difficulty
-        const activeBots = this.countActiveBotsInSector(decay.sectorKey);
-        found.node.challenge = generateChallenge(
-          this.seed,
-          decay.nodeId,
-          this.currentTick,
-          activeBots,
-        );
-      }
-
-      // Remove the node from the former owner's tracked set.
-      const player = this.players.get(decay.owner);
-      if (player) {
-        player.nodesOwned.delete(decay.nodeId);
-      }
-
-      // Parse sector coords from the "x,y" key.
-      const [sx, sy] = decay.sectorKey.split(',').map(Number) as [
-        number,
-        number,
-      ];
-      await this.spectator.decayEvent(
-        decay.nodeId,
-        { x: sx, y: sy },
-        decay.owner,
-        this.currentTick,
-      );
-    }
-
-    // --- Completed builds and upgrades ---
-    for (const build of result.completedBuilds) {
-      const [sx, sy] = build.sectorKey.split(',').map(Number) as [
-        number,
-        number,
-      ];
-      const coords: Coords = { x: sx, y: sy };
-      const level = build.isUpgrade ? (build.newLevel ?? 2) : 1;
-
-      // Broadcast the completion on the sector tag.
-      const completeEvent = createBuildComplete(
-        build.nodeId,
-        coords,
-        build.structureType,
-        level,
-        build.builder,
-        this.currentTick,
-      );
-      const tag = sectorTag(sx, sy);
-      await this.node
-        .broadcast([tag], encodePayload(completeEvent))
-        .catch((err: unknown) =>
-          this.log.error('build:complete broadcast failed'),
-        );
-
-      // Persist the build record.
-      await this.recordLedgerEntry({
-        type: 'drift:build',
-        tick: this.currentTick,
-        timestamp: Date.now(),
-        data: {
-          nodeId: build.nodeId,
-          sector: coords,
-          structure: build.structureType,
-          builder: build.builder,
-          level,
-          isUpgrade: build.isUpgrade ?? false,
-        },
-        signature: '',
-      });
-
-      // Track co-builds: increment if an ally is in the same sector
-      const builderAlliances = this.getPlayerAlliances(build.builder);
-      if (builderAlliances.length > 0) {
-        const alliedInSector = [...this.players.entries()].some(([pubkey, p]) => {
-          if (pubkey === build.builder) return false;
-          if (!p.subscribedSectors.has(build.sectorKey)) return false;
-          return builderAlliances.some(a => a.members.includes(pubkey));
-        });
-        if (alliedInSector) {
-          this.scoreManager.incrementCoBuilds(build.builder);
-        }
-      }
-
-      if (build.isUpgrade) {
-        await this.spectator.upgradeCompleted(
-          coords,
-          build.nodeId,
-          build.structureType,
-          level,
-          build.builder,
-          this.currentTick,
-        );
-      } else {
-        await this.spectator.structureBuilt(
-          coords,
-          build.nodeId,
-          build.structureType,
-          level,
-          build.builder,
-          this.currentTick,
-        );
-      }
-    }
-
-    // --- Completed crafts ---
-    for (const { job, recipe } of result.completedCrafts) {
-      const [sx, sy] = job.sectorKey.split(',').map(Number) as [number, number];
-      const coords: Coords = { x: sx, y: sy };
-      const tag = sectorTag(sx, sy);
-
-      const craftEvent = createCraftComplete(
-        recipe.id, job.nodeId, coords, job.crafterPubkey, recipe.outputs, this.currentTick,
-      );
-      await this.node.broadcast([tag], encodePayload(craftEvent)).catch((err: unknown) =>
-        this.log.error('craft:complete broadcast failed'),
-      );
-
-      // Notify crafter via DM about the outputs
-      const player = this.players.get(job.crafterPubkey);
-      if (player) {
-        await this.node.sendDirect(
-          player.peerId,
-          encodePayload(craftEvent),
-          job.crafterPubkey,
-        ).catch(() =>
-          this.log.error(`Failed to send craft DM to ${job.crafterPubkey.slice(0, 16)}...`),
-        );
-      }
-
-      // Record to ledger
-      await this.recordLedgerEntry({
-        type: 'drift:build',
-        tick: this.currentTick,
-        timestamp: Date.now(),
-        data: {
-          action: 'craft',
-          recipeId: recipe.id,
-          nodeId: job.nodeId,
-          sector: coords,
-          crafter: job.crafterPubkey,
-          outputs: recipe.outputs,
-        },
-        signature: '',
-      });
-
-      // Publish to spectator feed
-      await this.spectator.craftCompleted(
-        coords, job.nodeId, recipe.id, recipe.name,
-        job.crafterPubkey, recipe.outputs, this.currentTick,
-      );
-
-      this.log.info(` Craft complete: ${recipe.name} by ${job.crafterPubkey.slice(0, 16)}...`);
-    }
-
-    // --- Re-broadcast sector state for all subscribed sectors ---
-    const activeSectors = new Set<string>();
-    for (const player of this.players.values()) {
-      for (const key of player.subscribedSectors) {
-        activeSectors.add(key);
-      }
-    }
-    for (const key of activeSectors) {
-      const [x, y] = key.split(',').map(Number) as [number, number];
-      await this.broadcastSectorState({ x, y });
-    }
-
-    // --- Broadcast sector events ---
-    for (const { sectorKey, event } of result.sectorEvents) {
-      const [sx, sy] = sectorKey.split(',').map(Number);
-      const tag = sectorTag(sx, sy);
-      await this.node.broadcast([tag], encodePayload({
-        type: 'sector:event',
-        sector: { x: sx, y: sy },
-        event,
-        tick: this.currentTick,
-      }));
-      this.log.info(` Sector event: ${event.type} in sector ${sectorKey}`);
-
-      // Publish to spectator feed
-      await this.spectator.sectorEvent(
-        { x: sx, y: sy },
-        event.type,
-        (event.data.description as string) ?? event.type,
-        this.currentTick,
-      );
-    }
-
-    // --- Expire alliances ---
-    const expired = this.allianceManager.expireAlliances(this.currentTick);
-    for (const name of expired) {
-      this.log.info(` Alliance "${name}" expired at tick ${this.currentTick}`);
-    }
-
-    // --- Periodic map overview and leaderboard (every 5 ticks) ---
-    if (this.currentTick % 5 === 0) {
-      await this.publishMapOverview();
-      await this.publishLeaderboard();
-      await this.saveState();
-    }
-
-    // --- Long-session memory cleanup (every 50 ticks) ---
-    if (this.currentTick % 50 === 0) {
-      this.cleanupStaleMaps();
-    }
+    await this.tickResultHandler.handleTickResult(result, ctx);
 
     if (this.currentTick % 10 === 0) {
       this.log.info(`Tick ${this.currentTick}`, {
@@ -1732,93 +1509,6 @@ export class DriftHost {
     return count;
   }
 
-  /** Count the number of distinct sectors visited by at least one player. */
-  private getExploredSectorCount(): number {
-    return this.playerManager.getExploredSectorCount();
-  }
-
-  /**
-   * Publish a `map:overview` spectator event with the top-10 players sorted
-   * by nodes claimed.
-   */
-  private async publishMapOverview(): Promise<void> {
-    const topExplorers: Array<{
-      peerId: string;
-      nodesClaimed: number;
-      sectorsExplored: number;
-      structuresBuilt: number;
-    }> = [];
-
-    for (const [pubkey, player] of this.players) {
-      const owned = this.sectorManager.getOwnedNodes(pubkey);
-      let structuresBuilt = 0;
-      for (const { node } of owned) {
-        structuresBuilt += node.structures.filter(
-          (s) => s.buildProgress >= 100,
-        ).length;
-      }
-      topExplorers.push({
-        peerId: pubkey,
-        nodesClaimed: owned.length,
-        sectorsExplored: player.sectorsExplored.size,
-        structuresBuilt,
-      });
-    }
-
-    topExplorers.sort((a, b) => b.nodesClaimed - a.nodesClaimed);
-
-    await this.spectator.mapOverview(
-      this.currentTick,
-      this.getExploredSectorCount(),
-      this.countClaimedNodes(),
-      this.allianceManager.size,
-      topExplorers.slice(0, 10),
-    );
-  }
-
-  /**
-   * Publish a `leaderboard:update` spectator event with scored player rankings.
-   */
-  private async publishLeaderboard(): Promise<void> {
-    const leaderboard: Array<{
-      pubkeyHex: string;
-      overall: number;
-      territory: number;
-      exploration: number;
-      cooperation: number;
-      nodesOwned: number;
-      structuresBuilt: number;
-    }> = [];
-
-    for (const [pubkey] of this.players) {
-      const score = this.getPlayerScore(pubkey);
-      if (!score) continue;
-
-      const owned = this.sectorManager.getOwnedNodes(pubkey);
-      let structuresBuilt = 0;
-      for (const { node } of owned) {
-        structuresBuilt += node.structures.filter(s => s.buildProgress >= 100).length;
-      }
-
-      leaderboard.push({
-        pubkeyHex: pubkey,
-        overall: score.overall,
-        territory: score.territory,
-        exploration: score.exploration,
-        cooperation: score.cooperation,
-        nodesOwned: owned.length,
-        structuresBuilt,
-      });
-    }
-
-    leaderboard.sort((a, b) => b.overall - a.overall);
-
-    await this.spectator.leaderboardUpdate(
-      this.currentTick,
-      leaderboard.slice(0, 20),
-    );
-  }
-
   /** Save game state to disk for crash recovery. */
   private async saveState(): Promise<void> {
     await this.persistence.save(
@@ -1834,22 +1524,6 @@ export class DriftHost {
       this.scoreManager.getFirstSectorVisitors(),
       this.scoreManager.getSectorFirstEntrant(),
     );
-  }
-
-  /**
-   * Prune stale entries from rate-limiting maps to prevent unbounded growth
-   * during long-running sessions.  Entries for players who are no longer
-   * registered are removed, and stale timestamps are dropped.
-   */
-  private cleanupStaleMaps(): void {
-    let cleaned = this.playerManager.cleanupStaleMaps();
-
-    // Clean scoring state for players who left
-    cleaned += this.scoreManager.cleanup(this.players);
-
-    if (cleaned > 0) {
-      this.log.info(` Long-session cleanup: pruned ${cleaned} stale map entries`);
-    }
   }
 
   private async recordLedgerEntry(entry: LedgerEntry): Promise<void> {
