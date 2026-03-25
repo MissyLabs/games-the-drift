@@ -159,6 +159,16 @@ export class DriftHost {
    */
   private hostPeerId = '';
 
+  /**
+   * Serialisation queue for DM handling.  DMs are processed one-at-a-time to
+   * prevent race conditions (e.g. two simultaneous challenge solutions for the
+   * same unclaimed node both passing the owner-null check).
+   */
+  private dmQueue: Promise<void> = Promise.resolve();
+
+  /** Guard flag to prevent overlapping tick processing. */
+  private tickProcessing = false;
+
   // -------------------------------------------------------------------------
   // Constructor
   // -------------------------------------------------------------------------
@@ -173,7 +183,12 @@ export class DriftHost {
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) => {
-        void this.handleDirectMessage(envelope);
+        // Serialize DM processing to prevent race conditions (e.g. two
+        // simultaneous challenge solutions for the same node).
+        this.dmQueue = this.dmQueue.then(
+          () => this.handleDirectMessage(envelope),
+          () => this.handleDirectMessage(envelope),
+        );
       },
       onPeerConnected: (peerId: string) => {
         console.log(`[DriftHost] Peer connected: ${peerId}`);
@@ -1585,6 +1600,21 @@ export class DriftHost {
    */
   private async processTick(): Promise<void> {
     if (this.gameState !== 'active') return;
+
+    // Prevent overlapping ticks if processing exceeds the tick interval.
+    if (this.tickProcessing) {
+      console.warn('[DriftHost] Tick skipped — previous tick still processing');
+      return;
+    }
+    this.tickProcessing = true;
+    try {
+      await this.processTickInner();
+    } finally {
+      this.tickProcessing = false;
+    }
+  }
+
+  private async processTickInner(): Promise<void> {
 
     this.currentTick++;
 
