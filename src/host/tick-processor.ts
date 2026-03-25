@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType, StructureType, CraftJob, CraftingRecipe } from '../shared/types.js';
+import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEvent, SectorEventType, StructureType, CraftJob, CraftingRecipe, Alliance } from '../shared/types.js';
 import {
   DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE, REFINERY_PRODUCTION_RATE,
   BEACON_BONUS_RATE, DECAY_HEALTH_PER_TICK, REPAIR_HEALTH_PER_TICK,
@@ -20,12 +20,20 @@ export class TickProcessor {
   /** Active craft jobs keyed by `nodeId:recipeId`. */
   private readonly craftQueue: Map<string, CraftJob> = new Map();
 
+  /** Reference to alliances map for ally tending mechanic. */
+  private alliances: Map<string, Alliance> = new Map();
+
   constructor(
     private sectorManager: SectorManager,
     private players: Map<string, PlayerState>,
     worldSeed: string = '',
   ) {
     this.worldSeed = worldSeed;
+  }
+
+  /** Set the alliances map reference (for ally tending during decay). */
+  setAlliances(alliances: Map<string, Alliance>): void {
+    this.alliances = alliances;
   }
 
   /** Get the craft queue (for persistence / inspection). */
@@ -183,7 +191,11 @@ export class TickProcessor {
 
         // Check if player is present in this sector
         const isPresent = player.subscribedSectors.has(key);
-        const ticksAbsent = isPresent ? 0 : (currentTick - player.lastSeenTick);
+
+        // Check if an ally is present in this sector (ally tending pauses decay)
+        const isAllyTending = !isPresent && this.isAllyPresentInSector(node.owner, key);
+
+        const ticksAbsent = (isPresent || isAllyTending) ? 0 : (currentTick - player.lastSeenTick);
 
         if (ticksAbsent >= DECAY_THRESHOLD) {
           // Wall structures reduce decay rate for all structures on the node
@@ -228,6 +240,24 @@ export class TickProcessor {
         }
       }
     }
+  }
+
+  /**
+   * Check if an allied player is present (subscribed) in the given sector.
+   * Per PLAN.md, allies can "tend" structures for offline players, pausing decay.
+   */
+  private isAllyPresentInSector(ownerPubkey: string, sectorKey: string): boolean {
+    for (const alliance of this.alliances.values()) {
+      if (!alliance.members.includes(ownerPubkey)) continue;
+      for (const memberPubkey of alliance.members) {
+        if (memberPubkey === ownerPubkey) continue;
+        const member = this.players.get(memberPubkey);
+        if (member && member.subscribedSectors.has(sectorKey)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private processBuilds(result: TickResult): void {

@@ -312,6 +312,7 @@ export class DriftHost {
     }
 
     this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);
+    this.tickProcessor.setAlliances(this.alliances);
 
     // Restore craft queue from snapshot (after TickProcessor is created)
     if (snapshot && snapshot.seed === this.seed && snapshot.craftQueue) {
