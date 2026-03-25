@@ -13,8 +13,8 @@
  * and intentionally inaccessible here.  Only the documented public API is used.
  */
 
-import { MagicNode, type MagicNodeEvents, type DirectEnvelope, hexToPublicKey } from 'leyline';
-import { createHash } from 'crypto';
+import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
+import { DmValidator } from './dm-validator.js';
 import type {
   PlayerState,
   SectorState,
@@ -49,8 +49,6 @@ import {
   MAX_STRUCTURES_PER_NODE,
   CHALLENGE_DIFFICULTY_BASE,
   EXTRACTOR_BUILD_COST,
-  MESSAGE_MAX_AGE_MS,
-  DEDUP_CACHE_SIZE,
   CRAFTING_RECIPES,
   MAX_RESOURCE_BALANCE,
   MAX_ALLIANCES_PER_PLAYER,
@@ -70,8 +68,6 @@ import {
   createTickUpdate,
   createCraftComplete,
   createCraftRejected,
-  verifyPayload,
-  validateMessage,
 } from '../shared/messages.js';
 import { generateWorld, generateSeed, generateChallenge } from './world-generator.js';
 import { verifySolution, verifyAnySolution } from './challenge-generator.js';
@@ -150,6 +146,7 @@ export class DriftHost {
   private sectorManager!: SectorManager;
   private tickProcessor!: TickProcessor;
   private spectator!: SpectatorPublisher;
+  private readonly dmValidator: DmValidator;
 
   // -------------------------------------------------------------------------
   // Game state
@@ -204,6 +201,7 @@ export class DriftHost {
     this.tickInterval = options.tickInterval ?? TICK_INTERVAL;
     this.exploreRadius = options.exploreRadius ?? 0;
     this.persistence = new StatePersistence(options.dataDir ?? './data/host');
+    this.dmValidator = new DmValidator();
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) => {
@@ -578,8 +576,8 @@ export class DriftHost {
       claimedNodes,
       totalStructures,
       alliances: this.alliances.size,
-      dedupCacheSize: this.dedupCache.size,
-      activeCooldowns: this.cooldowns.size,
+      dedupCacheSize: this.dmValidator.getDedupCacheSize(),
+      activeCooldowns: this.dmValidator.getActiveCooldowns(),
       buildQueueSize,
     };
   }
@@ -736,49 +734,19 @@ export class DriftHost {
    */
   private async handleDirectMessage(envelope: DirectEnvelope): Promise<void> {
     try {
-      // Replay protection: reject duplicate messages
-      if (this.isDuplicate(envelope.payload)) {
-        console.warn(`[DriftHost] Duplicate message rejected from ${(envelope.senderPubkeyHex ?? '').slice(0, 16)}...`);
-        return;
-      }
-
-      const payload = decodePayload<{ type: string; timestamp?: number; signature?: string }>(envelope.payload);
       const senderPubkey = envelope.senderPubkeyHex ?? '';
 
-      // Rate limiting: reject messages from players in cooldown
-      if (this.isInCooldown(senderPubkey)) {
-        console.warn(`[DriftHost] Message from cooldown player ${senderPubkey.slice(0, 16)}... rejected`);
-        return;
-      }
-
-      // Timestamp validation: reject stale or future-dated messages
-      if (!this.isTimestampValid(payload.timestamp)) {
-        console.warn(`[DriftHost] Stale/future message rejected from ${senderPubkey.slice(0, 16)}... (ts: ${payload.timestamp})`);
-        this.trackInvalidRequest(senderPubkey);
-        return;
-      }
-
-      // Application-level signature verification for signed message types
-      const signedTypes = ['challenge:solution', 'build:request', 'upgrade:request', 'alliance:accept', 'alliance:leave', 'resource:transfer', 'craft:request'];
-      if (signedTypes.includes(payload.type) && payload.signature) {
-        const sigValid = await this.verifyMessageSignature(
-          payload as Record<string, unknown>,
-          senderPubkey,
-        );
-        if (!sigValid) {
-          console.warn(`[DriftHost] Invalid signature on ${payload.type} from ${senderPubkey.slice(0, 16)}...`);
-          this.trackInvalidRequest(senderPubkey);
-          return;
+      // Run the unified validation pipeline (dedup, decode, cooldown,
+      // timestamp, signature, field validation).
+      const result = await this.dmValidator.validate(envelope.payload, senderPubkey);
+      if (!result.valid) {
+        if (result.reason !== 'duplicate') {
+          console.warn(`[DriftHost] DM rejected from ${senderPubkey.slice(0, 16)}...: ${result.reason}`);
         }
-      }
-
-      // Message field validation
-      const validationError = validateMessage(payload as Record<string, unknown>);
-      if (validationError) {
-        console.warn(`[DriftHost] Invalid message from ${senderPubkey.slice(0, 16)}...: ${validationError}`);
-        this.trackInvalidRequest(senderPubkey);
         return;
       }
+
+      const payload = result.payload!;
 
       // Security: verify sender is a registered player (except for sector:enter
       // which can come from freshly-joined players still being processed)
@@ -793,7 +761,7 @@ export class DriftHost {
           const solPayload = payload as unknown as ChallengeSolutionPayload;
           if (solPayload.solverPubkeyHex && solPayload.solverPubkeyHex !== senderPubkey) {
             console.warn(`[DriftHost] Solver pubkey mismatch: claimed ${solPayload.solverPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
-            this.trackInvalidRequest(senderPubkey);
+
             return;
           }
           await this.handleChallengeSolution(
@@ -809,7 +777,7 @@ export class DriftHost {
           const buildPayload = payload as unknown as BuildRequestPayload;
           if (buildPayload.builderPubkeyHex && buildPayload.builderPubkeyHex !== senderPubkey) {
             console.warn(`[DriftHost] Builder pubkey mismatch: claimed ${buildPayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
-            this.trackInvalidRequest(senderPubkey);
+
             return;
           }
           await this.handleBuildRequest(
@@ -868,7 +836,7 @@ export class DriftHost {
           const craftPayload = payload as unknown as CraftRequestPayload;
           if (craftPayload.crafterPubkeyHex && craftPayload.crafterPubkeyHex !== senderPubkey) {
             console.warn(`[DriftHost] Crafter pubkey mismatch`);
-            this.trackInvalidRequest(senderPubkey);
+
             return;
           }
           await this.handleCraftRequest(
@@ -887,24 +855,8 @@ export class DriftHost {
     }
   }
 
-  /** Track invalid requests per player per tick for rate limiting. */
-  private invalidRequestCounts: Map<string, number> = new Map();
-
-  /** Cooldown: pubkey → timestamp when cooldown expires. Players in cooldown have DMs rejected. */
-  private readonly cooldowns: Map<string, number> = new Map();
-
-  /** Number of invalid requests before cooldown is triggered. */
-  private static readonly COOLDOWN_THRESHOLD = 10;
-
-  /** Duration of cooldown in milliseconds (30 seconds). */
-  private static readonly COOLDOWN_DURATION_MS = 30_000;
-
-  /**
-   * Dedup cache: maps message content hash → timestamp of first receipt.
-   * Prevents replay attacks by rejecting duplicate messages within the
-   * MESSAGE_MAX_AGE_MS window.
-   */
-  private readonly dedupCache: Map<string, number> = new Map();
+  // NOTE: DM validation (dedup, cooldowns, rate limiting, signature
+  // verification) is handled by this.dmValidator (see dm-validator.ts).
 
   /** Counter for co-builds per player (pubkey → count). */
   private readonly coBuildsCount: Map<string, number> = new Map();
@@ -918,89 +870,6 @@ export class DriftHost {
   /** Last player:join timestamp per player (pubkey → timestamp). */
   private readonly lastJoinTime: Map<string, number> = new Map();
 
-  private trackInvalidRequest(pubkey: string): void {
-    const count = (this.invalidRequestCounts.get(pubkey) ?? 0) + 1;
-    this.invalidRequestCounts.set(pubkey, count);
-    if (count >= DriftHost.COOLDOWN_THRESHOLD && !this.cooldowns.has(pubkey)) {
-      const expiresAt = Date.now() + DriftHost.COOLDOWN_DURATION_MS;
-      this.cooldowns.set(pubkey, expiresAt);
-      console.warn(
-        `[DriftHost] Player ${pubkey.slice(0, 16)}... placed in cooldown ` +
-        `for ${DriftHost.COOLDOWN_DURATION_MS / 1000}s (${count} invalid requests)`,
-      );
-    }
-  }
-
-  /** Check if a player is in cooldown. Returns true if their messages should be rejected. */
-  private isInCooldown(pubkey: string): boolean {
-    const expiresAt = this.cooldowns.get(pubkey);
-    if (expiresAt === undefined) return false;
-    if (Date.now() >= expiresAt) {
-      this.cooldowns.delete(pubkey);
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Compute a SHA-256 hash of the raw message payload for dedup.
-   * Returns hex string.
-   */
-  private computeMessageHash(payload: Uint8Array): string {
-    return createHash('sha256').update(payload).digest('hex');
-  }
-
-  /**
-   * Check if a message is a duplicate. Returns true if the message was
-   * already seen (and should be rejected).
-   */
-  private isDuplicate(payloadBytes: Uint8Array): boolean {
-    const hash = this.computeMessageHash(payloadBytes);
-    if (this.dedupCache.has(hash)) {
-      return true;
-    }
-    this.dedupCache.set(hash, Date.now());
-
-    // Prune if cache is too large
-    if (this.dedupCache.size > DEDUP_CACHE_SIZE) {
-      const cutoff = Date.now() - MESSAGE_MAX_AGE_MS;
-      for (const [key, ts] of this.dedupCache) {
-        if (ts < cutoff) this.dedupCache.delete(key);
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Validate that a message timestamp is within acceptable bounds.
-   * Returns true if the timestamp is valid (not too old, not too far in the future).
-   */
-  private isTimestampValid(timestamp: number | undefined): boolean {
-    if (timestamp === undefined) return true; // Messages without timestamps are allowed (backwards compat)
-    const now = Date.now();
-    const age = now - timestamp;
-    // Reject if older than MESSAGE_MAX_AGE_MS or more than 30s in the future
-    return age <= MESSAGE_MAX_AGE_MS && age >= -30_000;
-  }
-
-  /**
-   * Verify the Ed25519 application-level signature on a signed message payload.
-   * Returns true if the signature is valid or if verification is skipped.
-   */
-  private async verifyMessageSignature(
-    payload: Record<string, unknown>,
-    senderPubkeyHex: string,
-  ): Promise<boolean> {
-    const signature = payload['signature'] as string | undefined;
-    if (!signature) return true; // No signature to verify (unsigned message type)
-
-    try {
-      const pubkeyBytes = hexToPublicKey(senderPubkeyHex);
-      return await verifyPayload(payload, signature, pubkeyBytes);
-    } catch {
-      return false;
-    }
-  }
 
   // -------------------------------------------------------------------------
   // Private: alliance handling
@@ -1728,20 +1597,9 @@ export class DriftHost {
 
     this.currentTick++;
 
-    // Reset per-tick rate limiting counters
-    this.invalidRequestCounts.clear();
-
-    // Prune old dedup cache entries
-    const dedupCutoff = Date.now() - MESSAGE_MAX_AGE_MS;
-    for (const [key, ts] of this.dedupCache) {
-      if (ts < dedupCutoff) this.dedupCache.delete(key);
-    }
-
-    // Prune expired cooldowns
-    const now = Date.now();
-    for (const [key, expiresAt] of this.cooldowns) {
-      if (now >= expiresAt) this.cooldowns.delete(key);
-    }
+    // Per-tick validator maintenance (reset counters, prune stale entries)
+    this.dmValidator.resetPerTick();
+    this.dmValidator.pruneStaleEntries();
 
     // Broadcast the tick heartbeat.
     await this.node
