@@ -19,7 +19,7 @@
    - Added `sector` and `builderPubkeyHex` field validation to `upgrade:request` messages
    - Added pubkey format validation for upgrade:request builderPubkeyHex
 
-3. **Test expansion**: 864 → 1012 tests (+148) across 8 new test files:
+3. **Test expansion**: 864 → 1067 tests (+203) across 12 new test files:
    - drift-player-lifecycle.test.ts: 17 tests (construction, inventory, strategies)
    - host-handlers.test.ts: 37 tests (build costs, challenges, sectors, crafting, scoring)
    - resource-transfer-edge.test.ts: 22 tests (validation, balance caps, multi-resource)
@@ -28,6 +28,13 @@
    - player-manager.test.ts: 30 tests (join, leave, disconnect, sector enter, cleanup)
    - game-flow.test.ts: 11 tests (claim→build→produce, multi-player, alliances, decay)
    - world-determinism.test.ts: 13 tests (seed determinism, terrain, lazy sectors)
+   - spectator-edge.test.ts: 18 tests (broadcast failure, all event types)
+   - message-validation-edge.test.ts: 18 tests (encoding/decoding, factory functions, validation)
+   - reputation-edge.test.ts: 11 tests (empty input, territory, cooperation, determinism)
+   - player-manager-stress.test.ts: 8 tests (100 players, overcrowding, cleanup)
+
+4. **Additional security fixes**:
+   - Added `allianceName` field validation to `alliance:leave` messages
 
 ### Completed Components
 
@@ -35,7 +42,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,012 tests, all passing (~19s)
+- [x] 1,067 tests, all passing (~19s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -114,11 +121,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,012/1,012 passing (55 test files)
+- Tests: 1,067/1,067 passing (59 test files)
 - Leyline SDK: built and integrated
-- Commits: ~116 on master
-- Source: 23 files, ~8,000 lines
-- Tests: 55 files, ~14,000 lines
+- Commits: 122 on master
+- Source: 23 files, ~7,940 lines
+- Tests: 59 files, ~15,550 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
