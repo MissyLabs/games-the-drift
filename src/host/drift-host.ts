@@ -335,6 +335,11 @@ export class DriftHost {
           this.resourceTransfersCount.set(k, v);
         }
       }
+      if (snapshot.firstSectorVisitors) {
+        for (const key of snapshot.firstSectorVisitors) {
+          this.firstSectorVisitors.add(key);
+        }
+      }
     }
 
     this.spectator = new SpectatorPublisher(this.node);
@@ -2090,6 +2095,7 @@ export class DriftHost {
       this.tickProcessor.getCraftQueue(),
       this.coBuildsCount,
       this.resourceTransfersCount,
+      this.firstSectorVisitors,
     );
   }
 

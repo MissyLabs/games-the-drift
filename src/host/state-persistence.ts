@@ -36,6 +36,8 @@ export interface GameSnapshot {
   coBuildsCount?: Record<string, number>;
   /** Per-player resource transfer counts (for scoring persistence). */
   resourceTransfersCount?: Record<string, number>;
+  /** "pubkey:sectorKey" pairs tracking first-to-enter for exploration scoring. */
+  firstSectorVisitors?: string[];
 }
 
 interface SerializedSector {
@@ -105,6 +107,7 @@ export class StatePersistence {
     craftQueue?: Map<string, CraftJob>,
     coBuildsCount?: Map<string, number>,
     resourceTransfersCount?: Map<string, number>,
+    firstSectorVisitors?: Set<string>,
   ): Promise<void> {
     const snapshot: GameSnapshot = {
       version: 1,
@@ -155,6 +158,7 @@ export class StatePersistence {
       })) : [],
       coBuildsCount: coBuildsCount ? Object.fromEntries(coBuildsCount) : undefined,
       resourceTransfersCount: resourceTransfersCount ? Object.fromEntries(resourceTransfersCount) : undefined,
+      firstSectorVisitors: firstSectorVisitors ? [...firstSectorVisitors] : undefined,
     };
 
     try {
