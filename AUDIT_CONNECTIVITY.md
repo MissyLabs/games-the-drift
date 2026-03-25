@@ -52,11 +52,26 @@
 4. After EXTRACTOR_BUILD_TICKS: Host -> broadcast: `build:complete`
 5. Host -> ledger entry: `drift:build`
 
+### Alliance Sequence
+1. Player A -> encrypted DM to Player B: `alliance:propose`
+2. Player B auto-accepts -> encrypted DM to host: `alliance:accept`
+3. Host validates both players, creates Alliance record
+4. Host -> ledger entry: `drift:alliance`
+5. Host -> broadcast on `game:drift`: `alliance:formed`
+6. Both players track ally status from broadcast
+
+### Resource Transfer Sequence
+1. Player A -> encrypted DM to host: `resource:transfer`
+2. Host validates alliance/same-sector + sufficient balance
+3. Host deducts from sender, adds to recipient
+4. Host -> ledger entry: `drift:transfer`
+
 ### Tick Sequence
-1. Host processes tick (resources, decay, builds)
+1. Host processes tick (resources, decay, builds, sector events)
 2. Host -> DM to each player: `resource:produced`
 3. Host -> broadcast sector states to active sectors
-4. Host -> spectator events (map:overview every 5 ticks)
+4. Host -> spectator events (map:overview + leaderboard every 5 ticks)
+5. Host -> state persistence snapshot every 5 ticks
 
 ## Tag Structure
 
@@ -82,8 +97,9 @@
 | State | Handling |
 |-------|----------|
 | Player disconnect | Structures begin decay timer |
-| Player reconnect | Re-join, re-subscribe to sectors |
-| Host disconnect | Players lose host; no failover in MVP |
+| Player reconnect | Re-join, re-subscribe to sectors, inventory preserved |
+| Host crash | State restored from JSON snapshot on restart |
+| Host disconnect | Players lose host; no failover (single host model) |
 | Network partition | Leyline handles with inbox/relay |
 | Peer discovery failure | Fallback to broadcast listening |
 

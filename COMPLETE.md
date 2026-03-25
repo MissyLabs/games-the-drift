@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1)
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2
 
 ## MVP Verification Checklist
 
@@ -21,23 +21,29 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (264 tests)
+- [x] Tests passing (301 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
 - [x] MVP scope fully implemented (3x3 grid, single resource, one challenge type, one structure type)
 
-## Full Version Features (Implemented in Session 1)
+## Full Version Features
 
 - [x] Multiple resource types (CRYSTAL, ORE, PLASMA)
-- [x] Multiple structure types (extractor, refinery, beacon)
+- [x] Multiple structure types (extractor, refinery, beacon, wall)
+- [x] Wall structure for decay resistance (50% reduction)
 - [x] Alliance system (propose, accept, resource transfers, expiry)
+- [x] Autonomous alliance negotiation in player bot
+- [x] Cooperation scoring (alliances, co-builds, resource transfers)
 - [x] Gradual decay with repair mechanics
 - [x] Dynamic difficulty scaling based on sector activity
 - [x] Sector events (storms, resource windfalls, rare nodes)
 - [x] Player reconnection handling
+- [x] Host crash recovery via state persistence
+- [x] Spectator leaderboard with scored rankings
+- [x] Sector events in spectator feed
 - [x] Security hardening (sender verification, rate limiting)
-- [x] Smart player bot strategy (multi-resource building)
+- [x] Smart player bot strategy (multi-resource building, defensive walls)
 
 ## How to Run
 
@@ -48,7 +54,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (264 tests, ~1.2s)
+# Run tests (301 tests, ~1.3s)
 npm test
 
 # Start a game host

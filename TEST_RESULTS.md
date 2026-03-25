@@ -3,10 +3,11 @@
 ## Summary
 
 - **Test Framework**: Vitest 1.6.1
-- **Total Tests**: 264
-- **Passed**: 264
+- **Total Tests**: 301
+- **Passed**: 301
 - **Failed**: 0
-- **Duration**: ~1.2s
+- **Duration**: ~1.3s
+- **Test Files**: 13
 
 ## Test Files
 
@@ -17,12 +18,14 @@
 | test/messages.test.ts | 22 | PASS |
 | test/player.test.ts | 27 | PASS |
 | test/sector-manager.test.ts | 15 | PASS |
-| test/scoring.test.ts | 13 | PASS |
+| test/scoring.test.ts | 14 | PASS |
 | test/tick-processor.test.ts | 10 | PASS |
 | test/host.test.ts | 30 | PASS |
 | test/player-bot.test.ts | 35 | PASS |
 | test/integration.test.ts | 15 | PASS |
 | test/alliance.test.ts | 45 | PASS |
+| test/edge-cases.test.ts | 22 | PASS |
+| test/resource-transfer.test.ts | 14 | PASS |
 
 ## Coverage by Component
 
@@ -60,10 +63,10 @@
 - Build management (start, progress, completion)
 - Owned node queries
 
-### Scoring (13 tests)
+### Scoring (14 tests)
 - Territory scoring (nodes, structures, max-level)
 - Exploration scoring (first visits, unique sectors)
-- Cooperation scoring (MVP: 0)
+- Cooperation scoring (alliances, co-builds, transfers)
 - Weighted overall calculation
 
 ### Tick Processor (10 tests)
@@ -71,6 +74,24 @@
 - Inventory updates
 - Decay after threshold absence
 - Build progress advancement
+
+### Edge Cases (22 tests)
+- Wall decay resistance (reduced vs full rate, single-tick)
+- Wall build costs and timing
+- Simultaneous node claims (race condition handling)
+- Build edge cases (unclaimed, max structures, concurrent, wrong player)
+- Repair mechanics (health cap, incomplete builds)
+- Decay edge cases (no structures, incomplete builds survive, full destruction)
+- State persistence serialization (Set restoration)
+- Sector events (single active, storm damage)
+- Multiple players in same sector
+
+### Resource Transfer & Scoring (14 tests)
+- Transfer validation (insufficient, valid, zero amount)
+- Multi-structure resource production (extractor, beacon boost, refinery)
+- Scoring edge cases (zero activity, territorial, cooperative)
+- Build costs for all 4 structure types
+- Build ticks validation
 
 ## Build Status
 
