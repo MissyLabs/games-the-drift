@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 1,012 passed, 0 failed
-- **Test Files**: 55
-- **Duration**: ~19 seconds (includes 16s challenge solvability)
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging, score manager, builder strategy, explorer navigation, solver concurrency, persistence round-trip, message encoding, world determinism, constants validation, player manager lifecycle, host handlers, resource transfer edge cases, persistence errors, tick crafting events, game flow integration, player lifecycle
+- **Tests**: 1,857 passed, 0 failed
+- **Test Files**: 102
+- **Duration**: ~24 seconds
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging, score manager, builder strategy, explorer navigation, solver concurrency, persistence round-trip, message encoding, world determinism, constants validation, player manager lifecycle, host handlers, resource transfer edge cases, persistence errors, tick crafting events, game flow integration, player lifecycle, tick result handling, DM dispatcher routing, host lifecycle transitions, teleporter structure, logic-puzzle challenges, state persistence advanced
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,7 +26,7 @@
 ## Architecture Summary
 
 ```
-src/ (23 files, ~8,000 lines)
+src/ (29 files, ~9,000 lines)
   host/
     drift-host.ts          -- Main host bot (MagicNode composition, ~1,911 lines)
     player-manager.ts      -- Player lifecycle (join, leave, disconnect, sector enter)
@@ -34,8 +34,8 @@ src/ (23 files, ~8,000 lines)
     alliance-manager.ts     -- Alliance lifecycle (formation, leaving, expiry, self-alliance prevention)
     score-manager.ts        -- Scoring state (co-builds, transfers, first-entrant tracking)
     world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
-    challenge-generator.ts -- 3 challenge types + unified solver/verifier
-    sector-manager.ts      -- Lazy sector generation, build queue, 4 structure types
+    challenge-generator.ts -- 4 challenge types + unified solver/verifier (incl. logic-puzzle)
+    sector-manager.ts      -- Lazy sector generation, build queue, 5 structure types (incl. teleporter)
     tick-processor.ts      -- Per-tick: resources, decay, builds, crafting, events, challenge rotation
     spectator-publisher.ts -- 17 event types including sector discovery
     state-persistence.ts   -- Crash recovery via JSON snapshots
@@ -55,7 +55,7 @@ src/ (23 files, ~8,000 lines)
     start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius)
     start-player.ts        -- CLI player entry point (--port, --data)
 
-test/ (55 files, ~14,000 lines)
+test/ (102 files, ~30,000 lines)
 ```
 
 ## Feature Summary
@@ -63,8 +63,8 @@ test/ (55 files, ~14,000 lines)
 ### Core (Sessions 1-2)
 - Full game lifecycle: lobby → active → scoring → stopped
 - Procedural world from seed (deterministic, verifiable)
-- 3 challenge types: hash-preimage, optimization, pattern-match
-- 4 structure types: extractor, refinery, beacon, wall
+- 4 challenge types: hash-preimage, optimization, pattern-match, logic-puzzle
+- 5 structure types: extractor, refinery, beacon, wall, teleporter
 - 3 resource types: CRYSTAL, ORE, PLASMA
 - Structure upgrades (max level 3)
 - Alliance system with expiry and resource sharing
@@ -155,3 +155,18 @@ test/ (55 files, ~14,000 lines)
   - Game flow integration: claim-build-produce, multi-player, alliances, decay (11)
   - World determinism: seed determinism, terrain, lazy sectors (13)
 - ~116 commits on master
+
+### Entry Point Robustness & New Game Features (Session 14)
+- unhandledRejection handlers in start-host.ts and start-player.ts
+- try/catch in signal handlers for graceful shutdown safety
+- console.* → Logger migration in start-host.ts, start-player.ts, state-persistence.ts, spectator-publisher.ts
+- StatePersistence.save() returns boolean for caller failure detection
+- Removed unused saveTimer field from DriftHost
+- Teleporter structure type (5th structure, costs 25 CRYSTAL + 15 ORE + 10 PLASMA, 6 ticks)
+- Logic-puzzle challenge type (4th challenge, byte constraint satisfaction, 0xC0 mask, collision prevention)
+- 53 new tests across 5 new test files:
+  - Teleporter unit tests (20)
+  - State persistence advanced tests (8)
+  - Teleporter decay tests (5)
+  - Teleporter DM integration tests (3)
+  - Logic-puzzle challenge tests (17)

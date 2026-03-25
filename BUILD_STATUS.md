@@ -1,8 +1,42 @@
 # BUILD STATUS
 
-## Session 13 - 2026-03-25
+## Session 14 - 2026-03-25
 
-### Status: DRIFTPLAYER EXTRACTION, TEST EXPANSION TO 1719, CODE CLEANUP
+### Status: TELEPORTER, LOGIC-PUZZLE, ENTRY POINT HARDENING, 1857 TESTS
+
+### What Changed in Session 14
+
+1. **Entry point robustness**:
+   - Added `unhandledRejection` handlers to both CLI entry points
+   - Wrapped signal handler shutdown in try/catch
+   - Migrated start-host.ts and start-player.ts from console.* to Logger
+
+2. **Logger migration completed**: state-persistence.ts and spectator-publisher.ts now use Logger (zero direct console.* in source)
+
+3. **StatePersistence.save() returns boolean**: Callers can detect save failures
+
+4. **Removed unused saveTimer field** from DriftHost (dead code cleanup)
+
+5. **Teleporter structure type** (5th structure per PLAN.md):
+   - Costs 25 CRYSTAL, 15 ORE, 10 PLASMA (only structure requiring all 3 resources)
+   - 6 ticks to build (longest build time)
+   - Builder bot builds teleporters when all resources available
+   - Upgrade costs scale like other structures
+   - Normal decay rate (no wall-like resistance)
+
+6. **Logic-puzzle challenge type** (4th challenge type per PLAN.md):
+   - Byte constraint satisfaction: (hash[position] & mask) === value
+   - 0xC0 mask (top 2 bits) for reliable solvability
+   - 1-2 constraints per challenge, deterministic from seed
+   - Position collision prevention (no conflicting constraints)
+   - Distribution: 50% hash-preimage, 22% optimization, 15% pattern-match, 13% logic-puzzle
+
+7. **Test expansion**: 1,804 → 1,857 tests (+53) across 5 new test files:
+   - teleporter.test.ts (20): build costs, SectorManager, upgrades, Builder decisions, constants
+   - state-persistence-advanced.test.ts (8): save return value, load edge cases, roundtrip
+   - teleporter-decay.test.ts (5): decay, wall resistance, destruction, production, build queue
+   - teleporter-dm-integration.test.ts (3): build acceptance, PLASMA rejection, resource deduction
+   - logic-puzzle.test.ts (17): verification, solving, edge cases, generation, determinism
 
 ### What Changed in Session 13
 
@@ -41,7 +75,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 1,804 tests, all passing (~23s)
+- [x] 1,857 tests, all passing (~20s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -61,8 +95,8 @@
 - [x] AllianceManager (extracted: formation, leaving, expiry, self-alliance prevention)
 - [x] ScoreManager (extracted: co-builds, transfers, first-entrant, score computation)
 - [x] World generator (deterministic from seed, infinite world, terrain-based resources, mixed challenge types)
-- [x] Challenge generator (3 types: hash-preimage, optimization, pattern-match)
-- [x] Sector manager (lazy generation, 4 structure types, upgrades, dynamic build costs, configurable radius)
+- [x] Challenge generator (4 types: hash-preimage, optimization, pattern-match, logic-puzzle)
+- [x] Sector manager (lazy generation, 5 structure types, upgrades, dynamic build costs, configurable radius)
 - [x] Tick processor (production, decay, builds, crafting, sector events, resource caps, overlap guard, challenge rotation)
 - [x] Spectator publisher (17 event types: territory, structures, alliances, leaderboard, lifecycle, discovery)
 - [x] State persistence (JSON snapshots for crash recovery, includes dynamic sectors)
@@ -105,7 +139,7 @@
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
 - [x] Multiple resource types (CRYSTAL, ORE, PLASMA)
-- [x] Multiple structure types (extractor, refinery, beacon, wall)
+- [x] Multiple structure types (extractor, refinery, beacon, wall, teleporter)
 - [x] Structure level upgrades (max level 3, scaled costs and production)
 - [x] Gradual decay with repair mechanics (20 HP/tick decay, 5 HP/tick repair)
 - [x] Ally tending: allied players in sector pause decay for offline allies
@@ -118,7 +152,7 @@
 - [x] Cooperation scoring (alliances, co-builds, transfers)
 - [x] Host crash recovery (state persistence)
 - [x] Spectator leaderboard with ranked scores
-- [x] Multiple challenge types (hash-preimage, optimization, pattern-match)
+- [x] Multiple challenge types (hash-preimage, optimization, pattern-match, logic-puzzle)
 - [x] Crafting chain system (4 recipes, level-gated, timed completion)
 - [x] Player bot auto-reconnect with exponential backoff
 - [x] Infinite world with dynamic sector loading
@@ -127,11 +161,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 1,804/1,804 passing (97 test files)
+- Tests: 1,857/1,857 passing (102 test files)
 - Leyline SDK: built and integrated
-- Commits: 173 on master
-- Source: 29 files, ~8,396 lines
-- Tests: 97 files, ~27,949 lines
+- Commits: 183 on master
+- Source: 29 files, ~8,600 lines
+- Tests: 102 files, ~29,100 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
@@ -139,6 +173,8 @@
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
 5. Signature enforcement (require signatures when MagicNode API supports it)
+6. Teleporter fast-travel mechanics (allow sector entry via teleporter network)
+7. Inter-sector transport routes (alliance-buildable)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -148,3 +184,4 @@
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
 - All extracted modules (DmDispatcher, DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler, PlayerMessageHandler, PlayerActionEngine) are self-contained and independently testable
+- Zero direct console.* calls in source code (all through Logger)

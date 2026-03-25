@@ -229,6 +229,19 @@
 - Build/craft resource rollback on failure paths tested independently
 - drift-host.ts reduced from 1,593 to 868 lines, reducing attack surface
 
+### Process-Level Error Handling (Session 14)
+- **Status**: IMPLEMENTED
+- `unhandledRejection` handlers in start-host.ts and start-player.ts catch uncaught async errors
+- `try/catch` in signal handlers (SIGINT/SIGTERM) prevents shutdown crashes from masking errors
+- Prevents silent process exits that could leave game state in an inconsistent state
+- All entry point logging migrated from console.* to structured Logger
+
+### Save Failure Detection (Session 14)
+- **Status**: IMPLEMENTED
+- StatePersistence.save() now returns boolean indicating success/failure
+- Callers (shutdown handlers, periodic saves) can detect and log save failures
+- Prevents silent data loss during state persistence
+
 ## Security Concerns
 
 ### Low Priority
@@ -270,3 +283,6 @@
 | Dynamic import failure | Static import of getBuildCost for compile-time safety | DONE |
 | Prototype pollution | Resource key allowlist on transfers | DONE |
 | Unauthenticated sector:enter | Registration required for all DM types | DONE |
+| Uncaught async errors | unhandledRejection handlers in entry points | DONE |
+| Signal handler crashes | try/catch in SIGINT/SIGTERM handlers | DONE |
+| Silent save failures | StatePersistence.save() returns boolean | DONE |

@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 1,719
-- **Passing**: 1,719
+- **Total Tests**: 1,857
+- **Passing**: 1,857
 - **Failing**: 0
-- **Test Files**: 93
-- **Duration**: ~22 seconds
-- **Last Run**: Session 13
+- **Test Files**: 102
+- **Duration**: ~24 seconds
+- **Last Run**: Session 14
 
 ## Test Files
 
@@ -91,12 +91,17 @@
 | solver-edge-cases.test.ts | 14 | Concurrency guard, challenge types, verification |
 | reputation-edge-cases.test.ts | 11 | Determinism, scoring categories, complex scenarios |
 | builder-strategy.test.ts | 13 | Structure selection, upgrades, crafting, resource awareness |
+| teleporter.test.ts | 20 | Teleporter structure: build, cost, tick completion, sector link |
+| state-persistence-advanced.test.ts | 8 | Advanced persistence: save returns boolean, error paths |
+| teleporter-decay.test.ts | 5 | Teleporter decay: threshold, wall interaction, reconnect |
+| teleporter-dm-integration.test.ts | 3 | Teleporter DM integration: build request, validation |
+| logic-puzzle.test.ts | 17 | Logic-puzzle challenge: generation, solving, verification, 0xC0 mask |
 
 ## Test Categories
 
-### Unit Tests (~720)
+### Unit Tests (~760)
 - World generator determinism and correctness
-- Challenge generation and solution verification (3 types)
+- Challenge generation and solution verification (4 types incl. logic-puzzle)
 - Sector manager CRUD operations
 - Tick processor logic (resources, decay, builds, crafting)
 - Message signing/verification with canonical JSON
@@ -113,7 +118,7 @@
 - Disconnect/reconnect with state preservation
 - Crafting with resource deduction and output
 
-### Edge Case Tests (~350)
+### Edge Case Tests (~380)
 - Wall decay resistance
 - Simultaneous claim attempts
 - Max structures per node
@@ -170,6 +175,9 @@
 - Solver: concurrency guard, challenge type verification
 - Reputation: deterministic computation, multi-player scenarios
 - Builder: structure selection, upgrade/craft decisions
+- Teleporter: build costs, tick completion, decay, DM integration
+- Logic-puzzle: byte constraint satisfaction, 0xC0 mask, collision prevention
+- State persistence: save return value, advanced error paths
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors

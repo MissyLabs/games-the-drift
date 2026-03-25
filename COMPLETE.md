@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (1,719 tests)
+- [x] Tests passing (1,857 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -30,7 +30,7 @@
 ## Full Version Features
 
 - [x] Multiple resource types (CRYSTAL, ORE, PLASMA)
-- [x] Multiple structure types (extractor, refinery, beacon, wall)
+- [x] Multiple structure types (extractor, refinery, beacon, wall, teleporter)
 - [x] Wall structure for decay resistance (50% reduction)
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
 - [x] Autonomous alliance negotiation in player bot
@@ -290,6 +290,34 @@
 - [x] Removed 16 unused imports/declarations across 12 source files
 - [x] TypeScript passes --noUnusedLocals with zero warnings
 
+## Session 14 Improvements
+
+### Teleporter Structure Type
+- [x] 5th structure type per PLAN.md
+- [x] Build cost: 25 CRYSTAL, 15 ORE, 10 PLASMA, 6 ticks
+- [x] Teleporter decay, wall interaction, and reconnect handling
+
+### Logic-Puzzle Challenge Type
+- [x] 4th challenge type per PLAN.md
+- [x] Byte constraint satisfaction with 0xC0 mask
+- [x] Position collision prevention in puzzle generation
+
+### Entry Point Robustness
+- [x] unhandledRejection handlers in start-host.ts and start-player.ts
+- [x] try/catch in SIGINT/SIGTERM signal handlers
+- [x] console.* to Logger migration in start-host.ts, start-player.ts, state-persistence.ts, spectator-publisher.ts
+
+### State Persistence Hardening
+- [x] StatePersistence.save() returns boolean for failure detection
+- [x] Removed unused saveTimer field from DriftHost
+
+### Test Expansion (1,804 → 1,857, +53 tests across 5 new files)
+- [x] 20 teleporter unit tests (build, cost, tick completion, sector link)
+- [x] 8 state persistence advanced tests (save return value, error paths)
+- [x] 5 teleporter decay tests (threshold, wall interaction, reconnect)
+- [x] 3 teleporter DM integration tests (build request, validation)
+- [x] 17 logic-puzzle challenge tests (generation, solving, verification, 0xC0 mask)
+
 ## How to Run
 
 ```bash
@@ -299,7 +327,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (1,719 tests, ~22s)
+# Run tests (1,857 tests, ~24s)
 npm test
 
 # Start a game host
