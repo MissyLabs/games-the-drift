@@ -54,6 +54,8 @@ import {
   MAX_RESOURCE_BALANCE,
   MAX_ALLIANCES_PER_PLAYER,
   SECTOR_ENTER_COOLDOWN_MS,
+  JOIN_COOLDOWN_MS,
+  MAX_PLAYERS_PER_SECTOR,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -631,6 +633,15 @@ export class DriftHost {
   ): Promise<void> {
     const pubkey = payload.playerPubkeyHex;
 
+    // Rate limit join/reconnect to prevent spam
+    const now = Date.now();
+    const lastJoin = this.lastJoinTime.get(pubkey) ?? 0;
+    if (now - lastJoin < JOIN_COOLDOWN_MS) {
+      console.warn(`[DriftHost] Join rate limited for ${pubkey.slice(0, 16)}...`);
+      return;
+    }
+    this.lastJoinTime.set(pubkey, now);
+
     // Handle reconnection: update peerId, reset last seen tick
     if (this.players.has(pubkey)) {
       const existing = this.players.get(pubkey)!;
@@ -901,6 +912,9 @@ export class DriftHost {
 
   /** Last sector:enter timestamp per player (pubkey → timestamp). */
   private readonly lastSectorEnterTime: Map<string, number> = new Map();
+
+  /** Last player:join timestamp per player (pubkey → timestamp). */
+  private readonly lastJoinTime: Map<string, number> = new Map();
 
   private trackInvalidRequest(pubkey: string): void {
     const count = (this.invalidRequestCounts.get(pubkey) ?? 0) + 1;
@@ -1530,6 +1544,16 @@ export class DriftHost {
     }
 
     const key = `${sector.x},${sector.y}`;
+
+    // Sector overcrowding check: reject if too many players already subscribed
+    if (!player.subscribedSectors.has(key)) {
+      const playersInSector = this.countActiveBotsInSector(key);
+      if (playersInSector >= MAX_PLAYERS_PER_SECTOR) {
+        console.warn(`[DriftHost] Sector ${key} full (${playersInSector}/${MAX_PLAYERS_PER_SECTOR}), rejecting ${playerPubkey.slice(0, 16)}...`);
+        return;
+      }
+    }
+
     player.subscribedSectors.add(key);
     player.lastSeenTick = this.currentTick;
 
@@ -1958,6 +1982,11 @@ export class DriftHost {
       await this.saveState();
     }
 
+    // --- Long-session memory cleanup (every 50 ticks) ---
+    if (this.currentTick % 50 === 0) {
+      this.cleanupStaleMaps();
+    }
+
     if (this.currentTick % 10 === 0) {
       console.log(
         `[DriftHost] Tick ${this.currentTick} | ` +
@@ -2099,6 +2128,50 @@ export class DriftHost {
     );
   }
 
+  /**
+   * Prune stale entries from rate-limiting maps to prevent unbounded growth
+   * during long-running sessions.  Entries for players who are no longer
+   * registered are removed, and stale timestamps are dropped.
+   */
+  private cleanupStaleMaps(): void {
+    const now = Date.now();
+    let cleaned = 0;
+
+    // Clean lastSectorEnterTime for players who left
+    for (const pubkey of this.lastSectorEnterTime.keys()) {
+      if (!this.players.has(pubkey)) {
+        this.lastSectorEnterTime.delete(pubkey);
+        cleaned++;
+      }
+    }
+
+    // Clean lastJoinTime entries older than 5 minutes (well past cooldown)
+    for (const [pubkey, ts] of this.lastJoinTime) {
+      if (now - ts > 300_000) {
+        this.lastJoinTime.delete(pubkey);
+        cleaned++;
+      }
+    }
+
+    // Clean coBuildsCount / resourceTransfersCount for players who left
+    for (const pubkey of this.coBuildsCount.keys()) {
+      if (!this.players.has(pubkey)) {
+        this.coBuildsCount.delete(pubkey);
+        cleaned++;
+      }
+    }
+    for (const pubkey of this.resourceTransfersCount.keys()) {
+      if (!this.players.has(pubkey)) {
+        this.resourceTransfersCount.delete(pubkey);
+        cleaned++;
+      }
+    }
+
+    if (cleaned > 0) {
+      console.log(`[DriftHost] Long-session cleanup: pruned ${cleaned} stale map entries`);
+    }
+  }
+
   private async recordLedgerEntry(entry: LedgerEntry): Promise<void> {
     try {
       await this.node.submitToSharedLedger(encodePayload(entry));
@@ -2153,7 +2226,19 @@ export class DriftHost {
       type: 'drift:session-summary',
       tick: this.currentTick,
       timestamp: Date.now(),
-      data: { pubkey, score, inventory: player.inventory },
+      data: {
+        pubkey,
+        score,
+        inventory: player.inventory,
+        nodesOwned: owned.length,
+        structuresBuilt,
+        maxLevelStructures,
+        sectorsExplored: player.sectorsExplored.size,
+        alliancesFormed,
+        coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
+        resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
+        ticksPlayed: this.currentTick - player.joinedTick,
+      },
       signature: '',
     });
   }

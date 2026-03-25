@@ -99,6 +99,12 @@ export const MAX_ALLIANCES_PER_PLAYER = 3;
 /** Minimum interval (in ms) between sector:enter messages from the same player. */
 export const SECTOR_ENTER_COOLDOWN_MS = 2_000;
 
+/** Minimum interval (in ms) between player:join messages from the same pubkey. */
+export const JOIN_COOLDOWN_MS = 10_000;
+
+/** Maximum number of players that can be subscribed to a single sector. */
+export const MAX_PLAYERS_PER_SECTOR = 20;
+
 /** CRYSTAL cost multiplier per upgrade level (cost = base * level). */
 export const UPGRADE_COST_MULTIPLIER = 1.5;
 
