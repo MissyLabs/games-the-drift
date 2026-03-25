@@ -38,9 +38,18 @@ export class Explorer {
     return this.knownTerrain.get(`${coords.x},${coords.y}`);
   }
 
-  // Choose starting sector - center of the grid
-  chooseStartingSector(): Coords {
-    return { x: 0, y: 0 };
+  /**
+   * Choose starting sector. With a pubkey, deterministically pick a sector
+   * in the initial 3x3 grid to spread bots across sectors.
+   * Without a pubkey, defaults to origin (0,0).
+   */
+  chooseStartingSector(pubkeyHex?: string): Coords {
+    if (!pubkeyHex || pubkeyHex.length < 4) return { x: 0, y: 0 };
+    // Use first 4 hex chars to pick a sector in the [-1,1] range
+    const val = parseInt(pubkeyHex.slice(0, 4), 16);
+    const x = (val % 3) - 1;
+    const y = (Math.floor(val / 3) % 3) - 1;
+    return { x, y };
   }
 
   // Choose next sector to explore - spiral outward, prefer unvisited

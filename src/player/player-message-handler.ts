@@ -223,7 +223,7 @@ export class PlayerMessageHandler {
       ` World initialised. Seed: ${this.ctx.worldSeed!.slice(0, 16)}...`,
     );
 
-    const startSector = this.ctx.explorer.chooseStartingSector();
+    const startSector = this.ctx.explorer.chooseStartingSector(this.ctx.getPublicKeyHex());
     void this.ctx.enterSector(startSector);
   }
 

@@ -30,6 +30,8 @@
   var tickTimestamps = [];
   /** Tick interval reported by the game:started event (ms), fallback 60000. */
   var knownTickInterval = 60000;
+  /** Total event count for the status bar. */
+  var totalEventCount = 0;
 
   // -----------------------------------------------------------------------
   // DOM references
@@ -661,6 +663,11 @@
     if (!catOk || !botOk) {
       entry.style.display = 'none';
     }
+
+    // Update event counter
+    totalEventCount++;
+    var eventCountEl = document.getElementById('event-count');
+    if (eventCountEl) eventCountEl.textContent = 'Events: ' + totalEventCount;
 
     // Prepend (newest on top).
     eventLog.insertBefore(entry, eventLog.firstChild);
