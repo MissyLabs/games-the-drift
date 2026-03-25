@@ -391,6 +391,9 @@ export class DriftHost {
       this.saveTimer = null;
     }
 
+    // Drain the DM queue so any in-flight messages complete before shutdown.
+    await this.dmQueue;
+
     // Save final state snapshot for crash recovery.
     await this.saveState();
 
@@ -1199,6 +1202,7 @@ export class DriftHost {
 
     // Accept the claim.
     const claimerPubkey = payload.solverPubkeyHex || senderPubkey;
+    const challengeType = found.node.challenge.type ?? 'hash-preimage';
     this.sectorManager.claimNode(payload.nodeId, claimerPubkey);
 
     // Update the player's owned-nodes set.
@@ -1213,7 +1217,7 @@ export class DriftHost {
       payload.sector,
       claimerPubkey,
       this.currentTick,
-      'hash-preimage',
+      challengeType,
     );
     const tag = sectorTag(payload.sector.x, payload.sector.y);
     await this.node.broadcast([tag], encodePayload(claimedEvent));
@@ -1227,7 +1231,7 @@ export class DriftHost {
         nodeId: payload.nodeId,
         sector: payload.sector,
         owner: claimerPubkey,
-        challengeType: 'hash-preimage',
+        challengeType,
       },
       signature: '',
     });
