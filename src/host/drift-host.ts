@@ -13,7 +13,7 @@
  * and intentionally inaccessible here.  Only the documented public API is used.
  */
 
-import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
+import { MagicNode, type MagicNodeEvents, type DirectEnvelope, hexToPublicKey } from 'leyline';
 import type {
   PlayerState,
   SectorState,
@@ -465,28 +465,59 @@ export class DriftHost {
       const payload = decodePayload<{ type: string }>(envelope.payload);
       const senderPubkey = envelope.senderPubkeyHex ?? '';
 
-      switch (payload.type) {
-        case 'challenge:solution':
-          await this.handleChallengeSolution(
-            payload as unknown as ChallengeSolutionPayload,
-            envelope.senderPeerId,
-            senderPubkey,
-          );
-          break;
+      // Security: verify sender is a registered player (except for sector:enter
+      // which can come from freshly-joined players still being processed)
+      if (payload.type !== 'sector:enter' && !this.players.has(senderPubkey)) {
+        console.warn(`[DriftHost] DM from unregistered player: ${senderPubkey.slice(0, 16)}...`);
+        return;
+      }
 
-        case 'build:request':
-          await this.handleBuildRequest(
-            payload as unknown as BuildRequestPayload,
+      // Security: track invalid request counts for rate limiting
+      const invalidKey = `invalid:${senderPubkey}`;
+
+      switch (payload.type) {
+        case 'challenge:solution': {
+          // Verify claimed solver matches envelope sender
+          const solPayload = payload as unknown as ChallengeSolutionPayload;
+          if (solPayload.solverPubkeyHex && solPayload.solverPubkeyHex !== senderPubkey) {
+            console.warn(`[DriftHost] Solver pubkey mismatch: claimed ${solPayload.solverPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
+            this.trackInvalidRequest(senderPubkey);
+            return;
+          }
+          await this.handleChallengeSolution(
+            solPayload,
             envelope.senderPeerId,
             senderPubkey,
           );
           break;
+        }
+
+        case 'build:request': {
+          // Verify claimed builder matches envelope sender
+          const buildPayload = payload as unknown as BuildRequestPayload;
+          if (buildPayload.builderPubkeyHex && buildPayload.builderPubkeyHex !== senderPubkey) {
+            console.warn(`[DriftHost] Builder pubkey mismatch: claimed ${buildPayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
+            this.trackInvalidRequest(senderPubkey);
+            return;
+          }
+          await this.handleBuildRequest(
+            buildPayload,
+            envelope.senderPeerId,
+            senderPubkey,
+          );
+          break;
+        }
 
         case 'sector:enter': {
           const enterPayload = payload as unknown as SectorEnterPayload;
+          // Verify claimed player matches envelope sender
+          if (enterPayload.playerPubkeyHex && enterPayload.playerPubkeyHex !== senderPubkey) {
+            console.warn(`[DriftHost] Sector enter pubkey mismatch`);
+            return;
+          }
           this.handleSectorEnter(
             enterPayload.sector,
-            enterPayload.playerPubkeyHex,
+            senderPubkey, // Use envelope-authenticated pubkey, not claimed
           );
           break;
         }
@@ -496,6 +527,18 @@ export class DriftHost {
       }
     } catch (err) {
       console.error('[DriftHost] Error handling DM:', err);
+    }
+  }
+
+  /** Track invalid requests per player per tick for rate limiting. */
+  private invalidRequestCounts: Map<string, number> = new Map();
+
+  private trackInvalidRequest(pubkey: string): void {
+    const count = (this.invalidRequestCounts.get(pubkey) ?? 0) + 1;
+    this.invalidRequestCounts.set(pubkey, count);
+    if (count >= 10) {
+      console.warn(`[DriftHost] Player ${pubkey.slice(0, 16)}... exceeded invalid request limit (${count})`);
+      // Could implement temporary cooldown here
     }
   }
 
@@ -787,6 +830,9 @@ export class DriftHost {
     if (this.gameState !== 'active') return;
 
     this.currentTick++;
+
+    // Reset per-tick rate limiting counters
+    this.invalidRequestCounts.clear();
 
     // Broadcast the tick heartbeat.
     await this.node
