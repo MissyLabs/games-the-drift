@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (1,439 tests)
+- [x] Tests passing (1,719 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -267,6 +267,29 @@
 - [x] 11 reputation computer tests (determinism, scoring, complex scenarios)
 - [x] 13 builder strategy tests (structure selection, upgrades, crafting)
 
+## Session 13 Improvements
+
+### DriftPlayer Extraction
+- [x] PlayerMessageHandler: extracted tag/DM message dispatch (307 lines)
+- [x] PlayerActionEngine: extracted autonomous decision cycle (356 lines)
+- [x] DriftPlayer reduced from 862 to 459 lines (-403)
+- [x] Context objects with getter/setter proxies for shared mutable state
+
+### Test Expansion (1,542 → 1,719, +177 tests across 8 new files)
+- [x] 25 PlayerMessageHandler tests (tag dispatch, DM dispatch, alliance, errors)
+- [x] 24 PlayerActionEngine tests (preconditions, solving, building, alliances, exploration)
+- [x] 18 DmDispatcher edge case tests (transfers, upgrades, disconnects)
+- [x] 20 spectator lifecycle tests (event ordering, payload validation, resilience)
+- [x] 11 CLI argument parsing tests (host/player args and defaults)
+- [x] 40 tick processor comprehensive tests (production, decay, builds, crafts, events)
+- [x] 18 state persistence roundtrip tests (complex state, scoring, versioning)
+- [x] 21 DriftHost stats and scoring tests (stats, scoring, constructor)
+
+### Code Quality
+- [x] Fixed flaky challenge solution test (forced deterministic challenge type)
+- [x] Removed 16 unused imports/declarations across 12 source files
+- [x] TypeScript passes --noUnusedLocals with zero warnings
+
 ## How to Run
 
 ```bash
@@ -276,7 +299,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (864 tests, ~19s)
+# Run tests (1,719 tests, ~22s)
 npm test
 
 # Start a game host

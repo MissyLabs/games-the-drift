@@ -1,48 +1,43 @@
 # BUILD STATUS
 
-## Session 12 - 2026-03-25
+## Session 13 - 2026-03-25
 
-### Status: DM DISPATCHER EXTRACTION, COMPREHENSIVE TEST EXPANSION TO 1439
+### Status: DRIFTPLAYER EXTRACTION, TEST EXPANSION TO 1719, CODE CLEANUP
 
-### What Changed in Session 12
+### What Changed in Session 13
 
-1. **Extracted DmDispatcher module** (`src/host/dm-dispatcher.ts`):
-   - All DM dispatch routing moved from DriftHost
-   - Challenge solution handler (claim validation, owner check, ledger write)
-   - Build request handler (ownership, resource cost, enqueue)
-   - Upgrade request handler (with resource rollback on failure)
-   - Craft request handler (recipe validation, refinery check)
-   - Alliance accept/leave handlers (formation, dissolution, ledger)
-   - Resource transfer handler (alliance/sector check, key sanitization, balance caps)
-   - Sector enter handler (rate limiting, discovery tracking, scoring)
-   - Peer disconnect handler (build/craft cancellation, resource refund)
-   - drift-host.ts reduced from 1,593 to 868 lines (-725)
-   - DriftHost now purely orchestrates lifecycle, tick loop, and delegates
+1. **Extracted PlayerMessageHandler and PlayerActionEngine from DriftPlayer**:
+   - PlayerMessageHandler (307 lines): all tag/DM message dispatch and handling
+   - PlayerActionEngine (356 lines): autonomous decision cycle (solve/build/upgrade/craft/alliance/explore)
+   - DriftPlayer reduced from 862 to 459 lines (-403)
+   - DriftPlayer now focused on lifecycle, sector entry, and reconnection
+   - Context objects with getter/setter proxies for shared mutable state
 
-2. **Test expansion**: 1,307 → 1,542 tests (+235) across 15 new test files:
-   - dm-dispatcher.test.ts: 24 tests (dispatch routing, validation, pubkey mismatch)
-   - dm-dispatcher-handlers.test.ts: 16 tests (claim flows, build enqueue, upgrade rollback, craft, transfer caps)
-   - host-state-transitions.test.ts: 15 tests (lifecycle states, options, accessors)
-   - world-boundaries.test.ts: 20 tests (grid structure, determinism, lazy generation, radius)
-   - explorer-strategy.test.ts: 19 tests (spiral nav, terrain awareness, fallback)
-   - solver-edge-cases.test.ts: 14 tests (concurrency guard, challenge types, verification)
-   - reputation-edge-cases.test.ts: 11 tests (determinism, scoring categories, complex scenarios)
-   - builder-strategy.test.ts: 13 tests (structure selection, upgrades, crafting, resource awareness)
-   - tick-processor-edge.test.ts: 14 tests (production, decay, builds, crafts, multi-player)
-   - alliance-manager-edge.test.ts: 16 tests (formation, limits, queries, leave, expiry)
-   - score-manager-edge.test.ts: 15 tests (co-builds, transfers, sector entry, cleanup, restore)
-   - player-manager-lifecycle.test.ts: 17 tests (join, sector enter, disconnect, marking)
-   - dm-validator-edge.test.ts: 10 tests (dedup, timestamps, cooldowns, malformed payloads)
-   - message-helpers.test.ts: 24 tests (encode/decode, factories, nonces, validation, signing)
-   - network-failure-resilience.test.ts: 7 tests (sendDirect/broadcast/ledger failures, empty state)
+2. **Test expansion**: 1,542 → 1,719 tests (+177) across 8 new test files:
+   - player-message-handler.test.ts: 25 tests (tag dispatch, DM dispatch, alliance acceptance, decode errors)
+   - player-action-engine.test.ts: 24 tests (preconditions, solving, build/upgrade/craft, alliances, exploration)
+   - dm-dispatcher-edge-cases.test.ts: 18 tests (already-claimed, invalid solutions, transfer validation, disconnect)
+   - spectator-lifecycle.test.ts: 20 tests (event ordering, payload validation, error resilience)
+   - cli-argument-parsing.test.ts: 11 tests (host/player CLI arg parsing and defaults)
+   - tick-processor-comprehensive.test.ts: 40 tests (production, decay, builds, crafts, events, edge cases)
+   - game-state-roundtrip.test.ts: 18 tests (complex state serialization, scoring, large state, versioning)
+   - drift-host-stats-scoring.test.ts: 21 tests (stats, scoring computation, constructor options)
+
+3. **Fixed flaky test**: dm-dispatcher-handlers.test.ts challenge solution test
+   - Was non-deterministic because random seeds could generate optimization/pattern-match challenges
+   - Fixed by forcing hash-preimage challenge with difficulty 32
+
+4. **Removed 16 unused imports/declarations** across 12 source files:
+   - TypeScript now passes --noUnusedLocals with zero warnings
+   - Removed unused type imports, value imports, and variables
 
 ### Completed Components
 
 #### Core Infrastructure
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
-- [x] TypeScript compiles cleanly with strict mode
-- [x] 1,542 tests, all passing (~21s)
+- [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
+- [x] 1,719 tests, all passing (~22s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -54,7 +49,7 @@
 - [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
 #### Host Bot (25 source files)
-- [x] DriftHost class (868 lines: lifecycle, tick loop, coordination only)
+- [x] DriftHost class (866 lines: lifecycle, tick loop, coordination only)
 - [x] DmDispatcher (extracted: all DM routing and handlers, 714 lines)
 - [x] TickResultHandler (extracted: tick result processing, notifications, spectator events)
 - [x] PlayerManager (extracted: join, leave, disconnect, sector enter, rate limiting)
@@ -69,8 +64,10 @@
 - [x] State persistence (JSON snapshots for crash recovery, includes dynamic sectors)
 - [x] Operational diagnostics (getStats for monitoring)
 
-#### Player Bot
-- [x] DriftPlayer class (MagicNode composition, autonomous play, auto-reconnect)
+#### Player Bot (6 source files)
+- [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
+- [x] PlayerMessageHandler (extracted: tag/DM message dispatch, 307 lines)
+- [x] PlayerActionEngine (extracted: autonomous decision cycle, 356 lines)
 - [x] Explorer (infinite world spiral navigation, terrain-aware, fallback sector selection)
 - [x] Solver (multi-type challenge solving, concurrency guard)
 - [x] Builder (multi-structure + upgrade + crafting strategy)
@@ -99,6 +96,7 @@
 - [x] Per-tick challenge rotation (anti-specialization exploit prevention)
 - [x] Static imports only (no dynamic imports that could fail at runtime)
 - [x] All DM types require registered player (no exemptions)
+- [x] Zero unused imports/declarations (--noUnusedLocals clean)
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -124,12 +122,12 @@
 - [x] Configurable explore radius (host options + CLI)
 
 ### Build Output
-- TypeScript: 0 errors, strict mode
-- Tests: 1,542/1,542 passing (85 test files)
+- TypeScript: 0 errors, strict mode + --noUnusedLocals
+- Tests: 1,719/1,719 passing (93 test files)
 - Leyline SDK: built and integrated
-- Commits: 160 on master
-- Source: 25 files, ~8,087 lines
-- Tests: 85 files, ~22,492 lines
+- Commits: 170 on master
+- Source: 29 files, ~8,396 lines
+- Tests: 93 files, ~26,205 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
@@ -137,7 +135,6 @@
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
 5. Signature enforcement (require signatures when MagicNode API supports it)
-6. Player bot DriftPlayer extraction (862 lines — potential: extract message handlers)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -146,4 +143,4 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
-- DmDispatcher, DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler are self-contained, testable modules
+- All extracted modules (DmDispatcher, DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler, PlayerMessageHandler, PlayerActionEngine) are self-contained and independently testable
