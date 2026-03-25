@@ -529,7 +529,6 @@ export function validateMessage(payload: Record<string, unknown>): string | null
 // ---------------------------------------------------------------------------
 
 import type {
-  CraftRequestPayload,
   CraftCompletePayload,
   CraftRejectedPayload,
 } from './types.js';

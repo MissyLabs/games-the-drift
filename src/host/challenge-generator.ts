@@ -16,7 +16,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { Challenge, ChallengeType, ChallengeParams } from '../shared/types.js';
+import type { Challenge, ChallengeType } from '../shared/types.js';
 import {
   CHALLENGE_DIFFICULTY_BASE,
   OPTIMIZATION_NUM_COEFFICIENTS,

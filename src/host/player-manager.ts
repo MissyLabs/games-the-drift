@@ -5,7 +5,7 @@
  * join/leave lifecycle, rate limiting, sector enter, and cleanup.
  */
 
-import type { PlayerState, Coords } from '../shared/types.js';
+import type { PlayerState } from '../shared/types.js';
 import {
   JOIN_COOLDOWN_MS,
   SECTOR_ENTER_COOLDOWN_MS,

@@ -1,4 +1,4 @@
-import type { NodeState, ResourceInventory, StructureType, CraftingRecipe } from '../shared/types.js';
+import type { NodeState, ResourceInventory, StructureType } from '../shared/types.js';
 import {
   EXTRACTOR_BUILD_COST, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE,

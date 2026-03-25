@@ -51,7 +51,7 @@ import { generateWorld, generateSeed } from './world-generator.js';
 import { SectorManager } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
-import { StatePersistence, type GameSnapshot } from './state-persistence.js';
+import { StatePersistence } from './state-persistence.js';
 import { TickResultHandler, type TickResultContext } from './tick-result-handler.js';
 
 // ---------------------------------------------------------------------------

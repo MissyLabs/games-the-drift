@@ -1,5 +1,5 @@
 import type { Coords, TerrainType } from '../shared/types.js';
-import { GRID_SIZE, MAX_EXPLORE_RADIUS, TERRAIN_RESOURCES } from '../shared/constants.js';
+import { MAX_EXPLORE_RADIUS } from '../shared/constants.js';
 
 /** Terrain desirability score: more resource types = more desirable. */
 const TERRAIN_SCORE: Record<string, number> = {
@@ -66,9 +66,6 @@ export class Explorer {
     // All adjacent visited - spiral outward looking for unvisited sectors
     // Start from the initial grid, then expand outward in rings
     const maxRadius = MAX_EXPLORE_RADIUS > 0 ? MAX_EXPLORE_RADIUS : 50;
-    const currentRadius = this.currentSector
-      ? Math.max(Math.abs(this.currentSector.x), Math.abs(this.currentSector.y))
-      : 0;
 
     // Search in expanding rings from current position
     for (let r = 1; r <= maxRadius; r++) {

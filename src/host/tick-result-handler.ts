@@ -12,8 +12,6 @@ import type {
   PlayerState,
   Alliance,
   LedgerEntry,
-  PlayerScore,
-  StructureType,
 } from '../shared/types.js';
 import type { TickResult } from './tick-processor.js';
 import type { SectorManager } from './sector-manager.js';
@@ -25,7 +23,6 @@ import type { TickProcessor } from './tick-processor.js';
 import type { PlayerManager } from './player-manager.js';
 import type { Logger } from '../shared/logger.js';
 import {
-  GAME_TAG,
   sectorTag,
 } from '../shared/constants.js';
 import {

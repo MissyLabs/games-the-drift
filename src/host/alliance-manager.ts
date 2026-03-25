@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'crypto';
-import type { Alliance, AllianceTerms, PlayerState } from '../shared/types.js';
+import type { Alliance, AllianceTerms } from '../shared/types.js';
 import { MAX_ALLIANCES_PER_PLAYER } from '../shared/constants.js';
 
 /** Result of attempting to form an alliance. */

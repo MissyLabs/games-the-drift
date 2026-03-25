@@ -106,7 +106,6 @@ export function computeReputationFromLedger(
 
       case 'drift:build': {
         const builder = d.builder as string | undefined;
-        const crafter = d.crafter as string | undefined;
         const action = d.action as string | undefined;
 
         if (action === 'craft') break; // Crafts don't count as structures

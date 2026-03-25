@@ -15,7 +15,6 @@ import type {
   Alliance,
   ResourceInventory,
   NodeState,
-  Structure,
   Coords,
   SectorEvent,
   CraftJob,

@@ -1,4 +1,4 @@
-import type { SectorState, NodeState, Coords, BuildQueueEntry, Structure, StructureType, ResourceInventory } from '../shared/types.js';
+import type { SectorState, NodeState, Coords, BuildQueueEntry, StructureType, ResourceInventory } from '../shared/types.js';
 import {
   MAX_STRUCTURES_PER_NODE, EXTRACTOR_BUILD_TICKS, EXTRACTOR_BUILD_COST,
   REFINERY_BUILD_TICKS, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,

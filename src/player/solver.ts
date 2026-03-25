@@ -1,5 +1,5 @@
 import type { Challenge } from '../shared/types.js';
-import { solveChallenge, solveAnyChallenge } from '../host/challenge-generator.js';
+import { solveAnyChallenge } from '../host/challenge-generator.js';
 
 export class Solver {
   private solving = false;
