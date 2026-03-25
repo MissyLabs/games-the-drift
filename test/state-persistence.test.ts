@@ -253,6 +253,47 @@ describe('StatePersistence', () => {
     expect(snapshot!.timestamp).toBeLessThanOrEqual(after);
   });
 
+  it('craft queue roundtrips correctly', async () => {
+    const sectors = generateWorld(TEST_SEED);
+    const players = new Map<string, PlayerState>();
+    const alliances = new Map<string, Alliance>();
+    const buildQueue = new Map<string, BuildQueueEntry>();
+    const craftQueue = new Map<string, { recipeId: string; nodeId: string; sectorKey: string; crafterPubkey: string; ticksRemaining: number }>();
+
+    craftQueue.set('n-0.0.0:smelt-ore', {
+      recipeId: 'smelt-ore',
+      nodeId: 'n-0.0.0',
+      sectorKey: '0,0',
+      crafterPubkey: PUBKEY_A,
+      ticksRemaining: 2,
+    });
+
+    await persistence.save(TEST_SEED, 12, sectors, players, alliances, buildQueue, craftQueue as any);
+    const snapshot = await persistence.load();
+
+    expect(snapshot!.craftQueue).toBeDefined();
+    expect(snapshot!.craftQueue!.length).toBe(1);
+    const cq = snapshot!.craftQueue![0];
+    expect(cq.recipeId).toBe('smelt-ore');
+    expect(cq.nodeId).toBe('n-0.0.0');
+    expect(cq.crafterPubkey).toBe(PUBKEY_A);
+    expect(cq.ticksRemaining).toBe(2);
+  });
+
+  it('snapshot without craft queue loads with undefined craftQueue', async () => {
+    const sectors = generateWorld(TEST_SEED);
+    const players = new Map<string, PlayerState>();
+    const alliances = new Map<string, Alliance>();
+    const buildQueue = new Map<string, BuildQueueEntry>();
+
+    // Save without craft queue (backwards compat)
+    await persistence.save(TEST_SEED, 1, sectors, players, alliances, buildQueue);
+    const snapshot = await persistence.load();
+
+    // craftQueue should be empty array or undefined
+    expect(snapshot!.craftQueue?.length ?? 0).toBe(0);
+  });
+
   it('deserializePlayer handles empty sets', () => {
     const sp = {
       pubkeyHex: PUBKEY_A,

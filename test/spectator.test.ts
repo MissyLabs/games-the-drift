@@ -203,6 +203,31 @@ describe('SpectatorPublisher', () => {
     expect(event.upgradedBy).toBe('upgrader');
   });
 
+  it('publishes craft:completed', async () => {
+    await publisher.craftCompleted(
+      { x: 1, y: -1 }, 'n-1.-1.0', 'smelt-ore', 'Smelt Ore',
+      'crafter-pubkey', { CRYSTAL: 3 }, 15,
+    );
+
+    const event = mockNode.broadcasts[0].payload;
+    expect(event.event).toBe('craft:completed');
+    expect(event.recipeId).toBe('smelt-ore');
+    expect(event.recipeName).toBe('Smelt Ore');
+    expect(event.craftedBy).toBe('crafter-pubkey');
+    expect((event.outputs as any).CRYSTAL).toBe(3);
+    expect(event.tick).toBe(15);
+  });
+
+  it('publishes player:disconnected', async () => {
+    await publisher.playerDisconnected('disc-pubkey', 8, 3);
+
+    const event = mockNode.broadcasts[0].payload;
+    expect(event.event).toBe('player:disconnected');
+    expect(event.pubkeyHex).toBe('disc-pubkey');
+    expect(event.tick).toBe(8);
+    expect(event.nodesOwned).toBe(3);
+  });
+
   it('broadcast failure does not throw', async () => {
     // Replace broadcast with a throwing version
     mockNode.broadcast = async () => { throw new Error('Network error'); };
