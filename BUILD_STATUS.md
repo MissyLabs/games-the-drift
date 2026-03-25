@@ -2,7 +2,7 @@
 
 ## Session 18 - 2026-03-25
 
-### Status: UI CHARTS + ANIMATIONS + BUG FIX + EDGE CASES, 2,656 TESTS
+### Status: UI CHARTS + SETTINGS + BUG FIX + EDGE CASES, 2,676 TESTS
 
 ### What Changed in Session 18
 
@@ -49,7 +49,13 @@
    - Red flash on structure:decayed events
    - CSS keyframe animations with reflow-based restart
 
-9. **Test expansion**: 2,465 → 2,656 (+191 tests across 9 new files):
+9. **Settings panel**:
+   - Configurable max events (50/100/200/500)
+   - Toggle animations, toasts, minimap on/off
+   - Press 's' keyboard shortcut to open
+   - Click-outside-to-close
+
+10. **Test expansion**: 2,465 → 2,676 (+211 tests across 10 new files):
    - spectator-alliance-sparkline-toast.test.ts (45): alliance links, sparklines, toasts
    - spectator-timeline-chart.test.ts (28): timeline tracking, chart rendering
    - spectator-pause-mute.test.ts (29): pause/resume, mute/unmute
@@ -59,8 +65,9 @@
    - exploration-edge-cases.test.ts (16): exhaustion, terrain, spiral, starting sectors
    - spectator-animations.test.ts (15): CSS keyframes, flashSector, event triggers
    - game-flow-comprehensive.test.ts (11): full game chains, competition, scoring
+   - spectator-settings.test.ts (20): settings panel, options, keyboard shortcut
 
-10. **Help overlay updated** with new shortcuts: p (pause), m (mute)
+11. **Help overlay updated** with new shortcuts: p (pause), m (mute), s (settings)
 
 ## Session 17 - 2026-03-25
 
@@ -310,6 +317,7 @@
 - [x] Event log pause/resume with buffering
 - [x] World overview mini-map (canvas, click-to-navigate)
 - [x] Sector flash animations (green claim, blue build, red decay)
+- [x] Settings panel (max events, animation/toast/minimap toggles, 's' shortcut)
 
 #### Player Bot (6 source files)
 - [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
@@ -373,11 +381,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,656/2,656 passing (142 test files)
+- Tests: 2,676/2,676 passing (143 test files)
 - Leyline SDK: built and integrated
-- Commits: 252 on main
-- Source: 32 files (29 TS + 3 client-side), ~12,500 lines
-- Tests: 142 files, ~40,000 lines
+- Commits: 255 on main
+- Source: 32 files (29 TS + 3 client-side), ~12,800 lines
+- Tests: 143 files, ~40,500 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
