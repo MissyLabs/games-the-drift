@@ -245,11 +245,21 @@ export class SpectatorServer {
 
   private async handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = req.url ?? '/';
-    const path = url === '/' ? '/index.html' : url.split('?')[0];
+    // Decode URL-encoded characters first, then sanitize.
+    const decoded = decodeURIComponent(url.split('?')[0]);
+    const path = decoded === '/' ? '/index.html' : decoded;
 
     // Only serve files from the public directory.
+    // Strip directory traversal sequences and normalize slashes.
     const safePath = path.replace(/\.\./g, '').replace(/\/+/g, '/');
     const filePath = join(this.publicDir, safePath);
+
+    // Verify the resolved path is still within publicDir.
+    if (!filePath.startsWith(this.publicDir)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
 
     try {
       const data = await readFile(filePath);
