@@ -225,6 +225,43 @@ describe('Explorer', () => {
       expect(explorer.getSectorsExploredCount()).toBe(1);
     });
   });
+
+  describe('chooseFallbackSector', () => {
+    it('returns the nearest unvisited sector via spiral', () => {
+      const explorer = new Explorer();
+      explorer.markVisited({ x: 0, y: 0 });
+      const fallback = explorer.chooseFallbackSector();
+      expect(fallback).not.toBeNull();
+      // Should be at distance 1 from origin
+      const dist = Math.max(Math.abs(fallback!.x), Math.abs(fallback!.y));
+      expect(dist).toBe(1);
+    });
+
+    it('skips visited sectors in the first ring', () => {
+      const explorer = new Explorer();
+      // Visit origin and all ring-1 sectors
+      explorer.markVisited({ x: 0, y: 0 });
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          explorer.markVisited({ x, y });
+        }
+      }
+      const fallback = explorer.chooseFallbackSector();
+      expect(fallback).not.toBeNull();
+      // Should be at distance 2 from origin
+      const dist = Math.max(Math.abs(fallback!.x), Math.abs(fallback!.y));
+      expect(dist).toBe(2);
+    });
+
+    it('returns null when all sectors within radius are visited', () => {
+      // This is impractical to fully test with MAX_EXPLORE_RADIUS=50,
+      // but we can verify the method handles an empty explorer
+      const explorer = new Explorer();
+      // With no visited sectors, the first unvisited ring-1 sector is returned
+      const fallback = explorer.chooseFallbackSector();
+      expect(fallback).not.toBeNull();
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

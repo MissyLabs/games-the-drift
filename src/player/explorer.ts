@@ -106,6 +106,27 @@ export class Explorer {
     return coords;
   }
 
+  /**
+   * Choose a fallback sector when the current sector is inaccessible
+   * (e.g. overcrowded or rate-limited). Picks the nearest unvisited sector
+   * using the spiral search, skipping the current position.
+   */
+  chooseFallbackSector(): Coords | null {
+    const maxRadius = MAX_EXPLORE_RADIUS > 0 ? MAX_EXPLORE_RADIUS : 50;
+
+    for (let r = 1; r <= maxRadius; r++) {
+      const ring = this.getRing(r);
+      for (const coords of ring) {
+        const key = `${coords.x},${coords.y}`;
+        if (!this.visited.has(key)) {
+          return coords;
+        }
+      }
+    }
+
+    return null;
+  }
+
   // Get total sectors explored
   getSectorsExploredCount(): number {
     return this.visited.size;

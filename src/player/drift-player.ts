@@ -86,6 +86,8 @@ export class DriftPlayer {
   // --- Loop control ---
   private running = false;
   private actionLoop: ReturnType<typeof setInterval> | null = null;
+  /** Timestamp when the last sector:enter was sent (for timeout detection). */
+  private sectorEnteredAt = 0;
 
   /** Whether the player is attempting reconnection. */
   private reconnecting = false;
@@ -349,6 +351,8 @@ export class DriftPlayer {
     });
 
     this.explorer.markVisited(coords);
+    this.currentSectorState = null;
+    this.sectorEnteredAt = Date.now();
 
     // Inform the host so it can push sector:state to us.
     if (this.hostPeerId !== null) {
@@ -366,6 +370,7 @@ export class DriftPlayer {
   /** Update local sector snapshot on every host push. */
   private handleSectorState(payload: SectorStatePayload): void {
     this.currentSectorState = payload;
+    this.sectorEnteredAt = 0; // Clear timeout since we received state
 
     // Record terrain for smarter exploration decisions
     if (payload.terrain && payload.sector) {
@@ -673,6 +678,15 @@ export class DriftPlayer {
         if (nextSector !== null) {
           await this.enterSector(nextSector);
         }
+      }
+    } else if (this.sectorEnteredAt > 0 && Date.now() - this.sectorEnteredAt > 10_000) {
+      // No sector state received after 10 seconds — likely rejected
+      // (overcrowding, rate limiting, or out of bounds). Try a different sector.
+      console.warn('[DriftPlayer] No sector state received, trying spiral fallback');
+      const fallback = this.explorer.chooseFallbackSector();
+      if (fallback !== null) {
+        this.sectorEnteredAt = 0;
+        await this.enterSector(fallback);
       }
     }
   }

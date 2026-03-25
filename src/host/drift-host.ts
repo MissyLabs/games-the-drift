@@ -22,6 +22,7 @@ import type {
   Coords,
   GameConfig,
   ResourceInventory,
+  StructureType,
   WorldInitPayload,
   SectorStatePayload,
   PlayerJoinPayload,
@@ -298,7 +299,7 @@ export class DriftHost {
         this.sectorManager.getBuildQueue().set(sb.nodeId, {
           nodeId: sb.nodeId,
           sectorKey: sb.sectorKey,
-          structureType: sb.structureType as any,
+          structureType: sb.structureType as StructureType,
           builderPubkey: sb.builderPubkey,
           ticksRemaining: sb.ticksRemaining,
           resourceCost: sb.resourceCost,
@@ -878,7 +879,7 @@ export class DriftHost {
         }
 
         default:
-          console.log(`[DriftHost] Unknown DM type: ${payload.type}`);
+          console.warn(`[DriftHost] Unknown DM type: ${payload.type}`);
       }
     } catch (err) {
       console.error('[DriftHost] Error handling DM:', err);
