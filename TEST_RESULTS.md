@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 2,353
-- **Passing**: 2,353
+- **Total Tests**: 2,630
+- **Passing**: 2,630
 - **Failing**: 0
-- **Test Files**: 129
+- **Test Files**: 140
 - **Duration**: ~24 seconds
-- **Last Run**: Session 17
+- **Last Run**: Session 18
 
 ## Test Files
 
@@ -116,6 +116,13 @@
 | snapshot-validation.test.ts | 29 | StatePersistence validateSnapshot, load rejection, roundtrip |
 | spectator-ui-quality-filter.test.ts | 20 | Connection quality indicator, bot filter, event tagging |
 | host-robustness.test.ts | 71 | Constructor, stats, managers, validators, cleanup |
+| spectator-alliance-sparkline-toast.test.ts | 45 | Alliance links, sparklines, toast notifications |
+| spectator-timeline-chart.test.ts | 28 | Production timeline chart, SVG rendering |
+| spectator-pause-mute.test.ts | 29 | Event pause/resume, toast mute/unmute |
+| crash-recovery-edge-cases.test.ts | 20 | Complex state round-trips, corruption handling |
+| decay-build-queue-cleanup.test.ts | 4 | Orphaned build queue cleanup on decay |
+| spectator-minimap.test.ts | 23 | Canvas minimap, click navigation |
+| exploration-edge-cases.test.ts | 16 | Exhaustion, terrain, spiral, starting sectors |
 
 ## Test Categories
 

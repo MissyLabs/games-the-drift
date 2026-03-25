@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15, Fast-Travel & UI Polish Session 16, Spectator Hardening & Difficulty Session 17
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15, Fast-Travel & UI Polish Session 16, Spectator Hardening & Difficulty Session 17, UI Charts & Bug Fixes Session 18
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (2,465 tests)
+- [x] Tests passing (2,630 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -411,6 +411,31 @@
 - [x] 22 explorer starting sector tests
 - [x] 43 sector manager comprehensive tests
 
+## Session 18 Improvements
+
+### Spectator Web UI Features
+- [x] Alliance links SVG overlay (purple lines between allied sectors)
+- [x] Score sparklines in leaderboard (inline SVG charts, last 20 data points)
+- [x] Toast notifications (claims, builds, joins, alliances — auto-dismiss)
+- [x] Production timeline chart (3-series SVG line chart, 60 data points)
+- [x] Event log pause/resume with buffered event count
+- [x] Toast mute/unmute toggle
+- [x] World overview mini-map (canvas-based, click-to-navigate)
+- [x] Keyboard shortcuts: 'p' pause, 'm' mute
+
+### Bug Fixes
+- [x] Orphaned build queue entries on node decay (blocked new builders)
+- [x] Orphaned craft queue entries on node decay
+
+### Test Expansion (2,465 → 2,630, +165 tests across 7 new files)
+- [x] 45 alliance links / sparklines / toast tests
+- [x] 28 production timeline chart tests
+- [x] 29 pause/mute control tests
+- [x] 20 crash recovery edge case tests
+- [x] 4 decay build queue cleanup tests
+- [x] 23 minimap canvas tests
+- [x] 16 exploration edge case tests
+
 ## How to Run
 
 ```bash
@@ -420,7 +445,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (2,465 tests, ~24s)
+# Run tests (2,630 tests, ~24s)
 npm test
 
 # Start a game host (with embedded spectator web server)

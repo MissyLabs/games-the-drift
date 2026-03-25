@@ -1,5 +1,59 @@
 # BUILD STATUS
 
+## Session 18 - 2026-03-25
+
+### Status: UI POLISH + BUG FIX + EDGE CASES, 2,630 TESTS
+
+### What Changed in Session 18
+
+1. **Spectator UI: Alliance visualization** (from remaining work #9):
+   - SVG overlay between sectors where allied players own nodes
+   - Purple color palette per alliance, dashed lines
+   - Called on snapshot and alliance:formed events
+
+2. **Spectator UI: Score sparklines** (from remaining work #8):
+   - Score history tracking per player (last 20 data points)
+   - Inline SVG sparkline charts in leaderboard score cells
+   - Only records when score changes, auto-trims history
+
+3. **Spectator UI: Toast notifications**:
+   - Slide-in notifications for claims, builds, joins, alliances
+   - Auto-dismiss after 4s, max 5 visible
+   - Mute/unmute toggle (button + 'm' keyboard shortcut)
+
+4. **Spectator UI: Production timeline chart**:
+   - SVG line chart tracking production, claims, structures over time
+   - Three color-coded series (cyan/green/blue)
+   - Grid lines, Y-axis labels, legend
+   - 60 data points with auto-trim
+
+5. **Spectator UI: Event log pause/resume**:
+   - Pause button buffers events, Resume flushes them
+   - Buffered event count indicator
+   - Keyboard shortcut 'p' for pause toggle
+
+6. **Spectator UI: World overview mini-map**:
+   - Canvas-based minimap in bottom-right of grid panel
+   - Sectors colored by dominant owner
+   - Selected sector highlighted with cyan border
+   - Click-to-navigate: click minimap to jump to sector
+
+7. **Bug fix: Orphaned build/craft queue entries on decay**:
+   - When decay unclaimed a node, build queue entries were not removed
+   - New players claiming the node would get "Build already in progress"
+   - Fixed by cleaning up both build and craft queue entries on decay
+
+8. **Test expansion**: 2,465 → 2,630 (+165 tests across 7 new files):
+   - spectator-alliance-sparkline-toast.test.ts (45): alliance links, sparklines, toasts
+   - spectator-timeline-chart.test.ts (28): timeline tracking, chart rendering
+   - spectator-pause-mute.test.ts (29): pause/resume, mute/unmute
+   - crash-recovery-edge-cases.test.ts (20): complex state round-trips, corruption
+   - decay-build-queue-cleanup.test.ts (4): orphaned queue fix
+   - spectator-minimap.test.ts (23): minimap canvas, click navigation
+   - exploration-edge-cases.test.ts (16): exhaustion, terrain, spiral, starting sectors
+
+9. **Help overlay updated** with new shortcuts: p (pause), m (mute)
+
 ## Session 17 - 2026-03-25
 
 ### Status: SPECTATOR HARDENING + DIFFICULTY SCALING, 2,465 TESTS
@@ -241,6 +295,12 @@
 - [x] Pinch-to-zoom touch gesture for mobile
 - [x] Clickable player list for event filtering
 - [x] Event counter in header
+- [x] Alliance links SVG overlay (purple lines between allied sectors)
+- [x] Score sparklines in leaderboard (inline SVG charts)
+- [x] Toast notifications (slide-in, auto-dismiss, mute toggle)
+- [x] Production timeline chart (3-series SVG line chart)
+- [x] Event log pause/resume with buffering
+- [x] World overview mini-map (canvas, click-to-navigate)
 
 #### Player Bot (6 source files)
 - [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
@@ -304,11 +364,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,465/2,465 passing (133 test files)
+- Tests: 2,630/2,630 passing (140 test files)
 - Leyline SDK: built and integrated
-- Commits: 237 on main
-- Source: 32 files (29 TS + 3 client-side), ~11,500 lines
-- Tests: 133 files, ~37,400 lines
+- Commits: 247 on main
+- Source: 32 files (29 TS + 3 client-side), ~12,200 lines
+- Tests: 140 files, ~39,200 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
@@ -317,9 +377,10 @@
 4. Ledger entry ordering under concurrent writes
 5. Signature enforcement (require signatures when MagicNode API supports it)
 6. Inter-sector transport routes (alliance-buildable fast lanes)
-7. Spectator UI further polish (replay mode, animation improvements)
-8. Graph/chart visualizations (resource production over time, score history)
-9. Alliance visualization on grid (lines between allied players' nodes)
+7. Spectator UI further polish (replay mode with playback, animation improvements)
+8. Node transition animations (claim/decay visual effects)
+9. Sound notifications (optional audio alerts for key events)
+10. Spectator settings panel (configurable options for UI preferences)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
