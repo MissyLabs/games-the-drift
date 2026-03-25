@@ -16,7 +16,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { Challenge } from '../shared/types.js';
+import type { Challenge, ChallengeType, ChallengeParams } from '../shared/types.js';
 import { CHALLENGE_DIFFICULTY_BASE } from '../shared/constants.js';
 
 // ---------------------------------------------------------------------------
@@ -143,6 +143,269 @@ export function solveChallenge(
   }
 
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Optimization challenge
+// ---------------------------------------------------------------------------
+
+/**
+ * Evaluate the optimization scoring function for a given input.
+ *
+ * The score is a polynomial: sum(coefficients[i] * hash_byte[i]) mod 256.
+ * Lower scores are better; solutions must score below `targetScore`.
+ *
+ * @param challengeSeed - Challenge seed string.
+ * @param preimage      - Hex-encoded input string.
+ * @param nonce         - Integer nonce.
+ * @param coefficients  - Array of polynomial coefficients.
+ * @returns Computed score (lower is better).
+ */
+export function evaluateOptimization(
+  challengeSeed: string,
+  preimage: string,
+  nonce: number,
+  coefficients: number[],
+): number {
+  const hash = computeSolutionHash(challengeSeed, preimage, nonce);
+  let score = 0;
+  for (let i = 0; i < coefficients.length && i < hash.length; i++) {
+    score += coefficients[i] * hash[i];
+  }
+  return score % 65536; // Keep scores in a reasonable range
+}
+
+/**
+ * Verify an optimization challenge solution.
+ *
+ * @param challenge - The optimization challenge.
+ * @param preimage  - Submitted preimage.
+ * @param nonce     - Submitted nonce.
+ * @returns `true` if the computed score is below the target threshold.
+ */
+export function verifyOptimization(
+  challenge: Challenge,
+  preimage: string,
+  nonce: number,
+): boolean {
+  if (!challenge.params?.coefficients || challenge.params.targetScore === undefined) {
+    return false;
+  }
+  const score = evaluateOptimization(
+    challenge.seed, preimage, nonce, challenge.params.coefficients,
+  );
+  return score <= challenge.params.targetScore;
+}
+
+// ---------------------------------------------------------------------------
+// Pattern-match challenge
+// ---------------------------------------------------------------------------
+
+/**
+ * Count occurrences of a hex byte pattern in a hash digest.
+ *
+ * @param hash    - Raw SHA-256 digest.
+ * @param pattern - Hex-encoded byte pattern to search for.
+ * @returns Number of non-overlapping occurrences found.
+ */
+export function countPatternOccurrences(hash: Buffer, pattern: string): number {
+  const hashHex = hash.toString('hex');
+  const patternLower = pattern.toLowerCase();
+  let count = 0;
+  let pos = 0;
+  while ((pos = hashHex.indexOf(patternLower, pos)) !== -1) {
+    count++;
+    pos += patternLower.length;
+  }
+  return count;
+}
+
+/**
+ * Verify a pattern-match challenge solution.
+ *
+ * The solution hash must contain at least `minOccurrences` of the target
+ * byte pattern.
+ *
+ * @param challenge - The pattern-match challenge.
+ * @param preimage  - Submitted preimage.
+ * @param nonce     - Submitted nonce.
+ * @returns `true` if the hash contains enough pattern occurrences.
+ */
+export function verifyPatternMatch(
+  challenge: Challenge,
+  preimage: string,
+  nonce: number,
+): boolean {
+  if (!challenge.params?.pattern || !challenge.params.minOccurrences) {
+    return false;
+  }
+  const hash = computeSolutionHash(challenge.seed, preimage, nonce);
+  const count = countPatternOccurrences(hash, challenge.params.pattern);
+  return count >= challenge.params.minOccurrences;
+}
+
+// ---------------------------------------------------------------------------
+// Unified verification (all challenge types)
+// ---------------------------------------------------------------------------
+
+/**
+ * Verify a challenge solution regardless of challenge type.
+ * Dispatches to the appropriate type-specific verifier.
+ *
+ * @param challenge - The challenge to verify against.
+ * @param preimage  - Submitted preimage hex string.
+ * @param nonce     - Submitted nonce integer.
+ * @returns `true` if the solution is valid for the given challenge type.
+ */
+export function verifyAnySolution(
+  challenge: Challenge,
+  preimage: string,
+  nonce: number,
+): boolean {
+  switch (challenge.type) {
+    case 'hash-preimage':
+      return verifySolution(challenge, preimage, nonce);
+    case 'optimization':
+      return verifyOptimization(challenge, preimage, nonce);
+    case 'pattern-match':
+      return verifyPatternMatch(challenge, preimage, nonce);
+    default:
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Solver for all challenge types (used by player bots)
+// ---------------------------------------------------------------------------
+
+/**
+ * Brute-force search for a valid solution to a challenge of any type.
+ *
+ * @param challenge   - The challenge to solve.
+ * @param maxAttempts - Upper bound on hash evaluations.
+ * @returns The first valid `{ preimage, nonce }` pair, or `null`.
+ */
+export function solveAnyChallenge(
+  challenge: Challenge,
+  maxAttempts: number = 1_000_000,
+): { preimage: string; nonce: number } | null {
+  switch (challenge.type) {
+    case 'hash-preimage':
+      return solveChallenge(challenge, maxAttempts);
+    case 'optimization':
+      return solveOptimization(challenge, maxAttempts);
+    case 'pattern-match':
+      return solvePatternMatch(challenge, maxAttempts);
+    default:
+      return null;
+  }
+}
+
+/**
+ * Solve an optimization challenge by searching for a low-scoring input.
+ */
+export function solveOptimization(
+  challenge: Challenge,
+  maxAttempts: number = 1_000_000,
+): { preimage: string; nonce: number } | null {
+  if (!challenge.params?.coefficients || challenge.params.targetScore === undefined) {
+    return null;
+  }
+  const preimage = challenge.seed.slice(0, 16);
+  for (let nonce = 0; nonce < maxAttempts; nonce++) {
+    const score = evaluateOptimization(
+      challenge.seed, preimage, nonce, challenge.params.coefficients,
+    );
+    if (score <= challenge.params.targetScore) {
+      return { preimage, nonce };
+    }
+  }
+  return null;
+}
+
+/**
+ * Solve a pattern-match challenge by searching for a hash containing
+ * the target byte pattern.
+ */
+export function solvePatternMatch(
+  challenge: Challenge,
+  maxAttempts: number = 1_000_000,
+): { preimage: string; nonce: number } | null {
+  if (!challenge.params?.pattern || !challenge.params.minOccurrences) {
+    return null;
+  }
+  const preimage = challenge.seed.slice(0, 16);
+  for (let nonce = 0; nonce < maxAttempts; nonce++) {
+    const hash = computeSolutionHash(challenge.seed, preimage, nonce);
+    const count = countPatternOccurrences(hash, challenge.params.pattern);
+    if (count >= challenge.params.minOccurrences) {
+      return { preimage, nonce };
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Challenge generation (for world generator to create varied challenges)
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate a challenge of a specific type using deterministic seeding.
+ *
+ * @param type       - Challenge type to generate.
+ * @param seed       - Deterministic seed for this specific challenge.
+ * @param difficulty - Base difficulty level.
+ * @returns A complete Challenge object.
+ */
+export function generateTypedChallenge(
+  type: ChallengeType,
+  seed: string,
+  difficulty: number,
+): Challenge {
+  const targetHash = createHash('sha256').update(seed + ':target').digest('hex');
+
+  switch (type) {
+    case 'hash-preimage':
+      return {
+        type: 'hash-preimage',
+        difficulty,
+        target: targetHash,
+        seed,
+      };
+
+    case 'optimization': {
+      // Generate deterministic coefficients from seed
+      const coeffHash = createHash('sha256').update(seed + ':coefficients').digest();
+      const coefficients: number[] = [];
+      for (let i = 0; i < 8; i++) {
+        coefficients.push(coeffHash[i] % 16 + 1); // 1-16 range
+      }
+      // Target score scales inversely with difficulty
+      const targetScore = Math.max(100, 1000 - difficulty * 40);
+      return {
+        type: 'optimization',
+        difficulty,
+        target: targetHash,
+        seed,
+        params: { coefficients, targetScore },
+      };
+    }
+
+    case 'pattern-match': {
+      // Generate a short hex pattern to find in hash output
+      const patternHash = createHash('sha256').update(seed + ':pattern').digest('hex');
+      // Pattern is 1-2 hex chars (easy to find; difficulty controls occurrences)
+      const pattern = patternHash.slice(0, 2);
+      const minOccurrences = Math.max(1, Math.min(3, Math.floor(difficulty / 8)));
+      return {
+        type: 'pattern-match',
+        difficulty,
+        target: targetHash,
+        seed,
+        params: { pattern, minOccurrences },
+      };
+    }
+  }
 }
 
 // Re-export the base difficulty so callers can reference it without importing

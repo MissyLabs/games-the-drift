@@ -189,3 +189,49 @@ export const SCORE_CO_BUILD = 2;
 
 /** Cooperation points awarded per resource transfer to another player. */
 export const SCORE_RESOURCE_TRANSFER = 1;
+
+// ---------------------------------------------------------------------------
+// Crafting recipes
+// ---------------------------------------------------------------------------
+
+import type { CraftingRecipe } from './types.js';
+
+/** All available crafting recipes. */
+export const CRAFTING_RECIPES: readonly CraftingRecipe[] = [
+  {
+    id: 'smelt-ore',
+    name: 'Smelt Ore',
+    inputs: { ORE: 5 },
+    outputs: { CRYSTAL: 3 },
+    requiredStructure: 'refinery',
+    minLevel: 1,
+    craftTicks: 2,
+  },
+  {
+    id: 'synthesize-plasma',
+    name: 'Synthesize Plasma',
+    inputs: { CRYSTAL: 8, ORE: 4 },
+    outputs: { PLASMA: 3 },
+    requiredStructure: 'refinery',
+    minLevel: 2,
+    craftTicks: 3,
+  },
+  {
+    id: 'refine-crystal',
+    name: 'Refine Crystal',
+    inputs: { CRYSTAL: 10 },
+    outputs: { PLASMA: 2 },
+    requiredStructure: 'refinery',
+    minLevel: 1,
+    craftTicks: 2,
+  },
+  {
+    id: 'plasma-infusion',
+    name: 'Plasma Infusion',
+    inputs: { PLASMA: 5, ORE: 10 },
+    outputs: { CRYSTAL: 15 },
+    requiredStructure: 'refinery',
+    minLevel: 3,
+    craftTicks: 4,
+  },
+] as const;

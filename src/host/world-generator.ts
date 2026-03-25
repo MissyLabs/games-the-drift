@@ -8,8 +8,9 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { SectorState, NodeState, Coords, TerrainType, Challenge, ResourceType } from '../shared/types.js';
+import type { SectorState, NodeState, Coords, TerrainType, Challenge, ChallengeType, ResourceType } from '../shared/types.js';
 import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE, TERRAIN_RESOURCES } from '../shared/constants.js';
+import { generateTypedChallenge } from './challenge-generator.js';
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -78,6 +79,18 @@ function generateTerrain(seed: string, coords: Coords): TerrainType {
  * @param tick   - Current game tick at the time the challenge is issued.
  * @returns A {@link Challenge} ready to be embedded in {@link NodeState}.
  */
+/**
+ * Deterministically choose a challenge type based on the node hash.
+ * Distribution: 60% hash-preimage, 25% optimization, 15% pattern-match.
+ */
+export function chooseChallengeType(seed: string, nodeId: string, tick: number): ChallengeType {
+  const typeHash = hashHex(seed, 'challenge-type', nodeId, `${tick}`);
+  const roll = hexToNumber(typeHash, 0, 4) % 100;
+  if (roll < 60) return 'hash-preimage';
+  if (roll < 85) return 'optimization';
+  return 'pattern-match';
+}
+
 export function generateChallenge(
   seed: string,
   nodeId: string,
@@ -85,18 +98,15 @@ export function generateChallenge(
   activeBotCount: number = 0,
 ): Challenge {
   const challengeSeed = hashHex(seed, 'challenge', nodeId, `${tick}`);
-  const target = hashHex(challengeSeed, 'target');
 
   // Dynamic difficulty: base + scaling with active bots in the sector
   // Each bot beyond the first adds 1 bit of difficulty
   const dynamicDifficulty = CHALLENGE_DIFFICULTY_BASE + Math.max(0, activeBotCount - 1);
 
-  return {
-    type: 'hash-preimage',
-    difficulty: dynamicDifficulty,
-    target,
-    seed: challengeSeed,
-  };
+  // Choose challenge type deterministically
+  const challengeType = chooseChallengeType(seed, nodeId, tick);
+
+  return generateTypedChallenge(challengeType, challengeSeed, dynamicDifficulty);
 }
 
 // ---------------------------------------------------------------------------

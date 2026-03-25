@@ -1,5 +1,5 @@
 import type { Challenge } from '../shared/types.js';
-import { solveChallenge } from '../host/challenge-generator.js';
+import { solveChallenge, solveAnyChallenge } from '../host/challenge-generator.js';
 
 export class Solver {
   private solving = false;
@@ -23,7 +23,7 @@ export class Solver {
       const result = await new Promise<{ preimage: string; nonce: number } | null>((resolve) => {
         // Use setImmediate to yield to the event loop
         setImmediate(() => {
-          const solution = solveChallenge(challenge);
+          const solution = solveAnyChallenge(challenge);
           resolve(solution);
         });
       });

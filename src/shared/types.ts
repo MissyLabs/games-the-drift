@@ -18,7 +18,7 @@ export const RESOURCE_TYPES: readonly ResourceType[] = ['CRYSTAL', 'ORE', 'PLASM
 export type StructureType = 'extractor' | 'refinery' | 'beacon' | 'wall';
 
 /** Proof-of-work challenge variant. */
-export type ChallengeType = 'hash-preimage';
+export type ChallengeType = 'hash-preimage' | 'optimization' | 'pattern-match';
 
 /** Terrain varieties a sector can have. */
 export type TerrainType = 'plains' | 'volcanic' | 'crystalline' | 'barren';
@@ -49,6 +49,25 @@ export interface Challenge {
   target: string;
   /** Challenge-specific seed used to construct the hash input. */
   seed: string;
+  /** Additional challenge-type-specific parameters. */
+  params?: ChallengeParams;
+}
+
+/**
+ * Type-specific parameters for challenges beyond basic hash-preimage.
+ *
+ * - `optimization`: find an input that minimises a scoring function.
+ * - `pattern-match`: find an input whose hash contains a specific byte pattern.
+ */
+export interface ChallengeParams {
+  /** For optimization: coefficients of the scoring polynomial. */
+  coefficients?: number[];
+  /** For optimization: threshold score the solution must beat. */
+  targetScore?: number;
+  /** For pattern-match: hex byte pattern that must appear in the hash. */
+  pattern?: string;
+  /** For pattern-match: minimum number of occurrences of the pattern. */
+  minOccurrences?: number;
 }
 
 /**
@@ -191,6 +210,9 @@ export type DriftMessageType =
   | 'alliance:leave'
   | 'resource:transfer'
   | 'resource:produced'
+  | 'craft:request'
+  | 'craft:complete'
+  | 'craft:rejected'
   | 'tick:update';
 
 // ---------------------------------------------------------------------------
@@ -348,6 +370,35 @@ export interface UpgradeCompletePayload {
   tick: number;
 }
 
+/** Sent via encrypted DM from player to host to request a crafting operation. */
+export interface CraftRequestPayload {
+  type: 'craft:request';
+  recipeId: string;
+  nodeId: string;
+  sector: Coords;
+  crafterPubkeyHex: string;
+  timestamp: number;
+  signature: string;
+}
+
+/** Broadcast by the host when a crafting operation completes. */
+export interface CraftCompletePayload {
+  type: 'craft:complete';
+  recipeId: string;
+  nodeId: string;
+  sector: Coords;
+  craftedBy: string;
+  outputs: ResourceInventory;
+  tick: number;
+}
+
+/** Sent via encrypted DM from host to player when a craft request is rejected. */
+export interface CraftRejectedPayload {
+  type: 'craft:rejected';
+  recipeId: string;
+  reason: string;
+}
+
 /** Sent via encrypted DM from player to host to enter a sector. */
 export interface SectorEnterPayload {
   type: 'sector:enter';
@@ -430,6 +481,37 @@ export interface ResourceTransferPayload {
   resources: ResourceInventory;
   timestamp: number;
   signature: string;
+}
+
+// ---------------------------------------------------------------------------
+// Crafting / resource conversion
+// ---------------------------------------------------------------------------
+
+/** A recipe for converting resources at a refinery. */
+export interface CraftingRecipe {
+  /** Unique recipe identifier. */
+  id: string;
+  /** Human-readable recipe name. */
+  name: string;
+  /** Resources consumed per craft. */
+  inputs: ResourceInventory;
+  /** Resources produced per craft. */
+  outputs: ResourceInventory;
+  /** Required structure type to execute this recipe. */
+  requiredStructure: StructureType;
+  /** Minimum structure level required. */
+  minLevel: number;
+  /** Ticks to complete one craft. */
+  craftTicks: number;
+}
+
+/** A craft job in progress at a specific node. */
+export interface CraftJob {
+  recipeId: string;
+  nodeId: string;
+  sectorKey: string;
+  crafterPubkey: string;
+  ticksRemaining: number;
 }
 
 // ---------------------------------------------------------------------------

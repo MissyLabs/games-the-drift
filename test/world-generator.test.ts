@@ -105,11 +105,12 @@ describe('generateWorld', () => {
       }
     });
 
-    it('all challenges have type "hash-preimage"', () => {
+    it('all challenges have a valid challenge type', () => {
+      const validTypes = ['hash-preimage', 'optimization', 'pattern-match'];
       const world = generateWorld(FIXED_SEED_A);
       for (const [, sector] of world) {
         for (const node of sector.nodes) {
-          expect(node.challenge!.type).toBe('hash-preimage');
+          expect(validTypes).toContain(node.challenge!.type);
         }
       }
     });
@@ -302,9 +303,9 @@ describe('generateChallenge', () => {
     expect(challenge.difficulty).toBe(CHALLENGE_DIFFICULTY_BASE);
   });
 
-  it('sets type to "hash-preimage"', () => {
+  it('sets a valid challenge type', () => {
     const challenge = generateChallenge(FIXED_SEED_A, NODE_ID, TICK);
-    expect(challenge.type).toBe('hash-preimage');
+    expect(['hash-preimage', 'optimization', 'pattern-match']).toContain(challenge.type);
   });
 
   it('returns a 64-character hex seed', () => {

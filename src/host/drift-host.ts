@@ -64,7 +64,7 @@ import {
   validateMessage,
 } from '../shared/messages.js';
 import { generateWorld, generateSeed, generateChallenge } from './world-generator.js';
-import { verifySolution } from './challenge-generator.js';
+import { verifySolution, verifyAnySolution } from './challenge-generator.js';
 import { SectorManager } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
@@ -1103,7 +1103,7 @@ export class DriftHost {
       return;
     }
 
-    const valid = verifySolution(
+    const valid = verifyAnySolution(
       found.node.challenge,
       payload.solution.preimage,
       payload.solution.nonce,
