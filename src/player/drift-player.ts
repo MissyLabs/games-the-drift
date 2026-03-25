@@ -87,6 +87,13 @@ export class DriftPlayer {
   private running = false;
   private actionLoop: ReturnType<typeof setInterval> | null = null;
 
+  /** Whether the player is attempting reconnection. */
+  private reconnecting = false;
+  /** Number of reconnection attempts since last successful connection. */
+  private reconnectAttempts = 0;
+  private static readonly MAX_RECONNECT_ATTEMPTS = 5;
+  private static readonly RECONNECT_DELAY_MS = 5_000;
+
   // ---------------------------------------------------------------------------
   // Construction
   // ---------------------------------------------------------------------------
@@ -99,6 +106,12 @@ export class DriftPlayer {
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) =>
         this.handleDirectMessage(envelope),
+      onPeerDisconnected: (peerId: string) => {
+        if (this.hostPeerId === peerId) {
+          console.log('[DriftPlayer] Host disconnected! Will attempt reconnect...');
+          void this.attemptReconnect();
+        }
+      },
     };
 
     this.node = new MagicNode(
@@ -742,5 +755,70 @@ export class DriftPlayer {
   /** Get current allies. */
   getAllies(): Set<string> {
     return this.allies;
+  }
+
+  /** Whether the player is currently reconnecting. */
+  isReconnecting(): boolean {
+    return this.reconnecting;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private: reconnection
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Attempt to reconnect to the host after a disconnect.
+   * Uses exponential backoff with a maximum number of retries.
+   */
+  private async attemptReconnect(): Promise<void> {
+    if (this.reconnecting || !this.running) return;
+    this.reconnecting = true;
+
+    while (this.reconnectAttempts < DriftPlayer.MAX_RECONNECT_ATTEMPTS && this.running) {
+      this.reconnectAttempts++;
+      const delay = DriftPlayer.RECONNECT_DELAY_MS * this.reconnectAttempts;
+      console.log(
+        `[DriftPlayer] Reconnect attempt ${this.reconnectAttempts}/${DriftPlayer.MAX_RECONNECT_ATTEMPTS} in ${delay / 1000}s...`,
+      );
+
+      await new Promise(resolve => setTimeout(resolve, delay));
+      if (!this.running) break;
+
+      try {
+        // Try to re-discover the host
+        const services = await this.node.discoverServices({ tags: [GAME_TAG] });
+        if (services.length > 0) {
+          const host = services[0];
+          this.hostPeerId = host.providerPeerId;
+          this.hostPubkeyHex = host.providerPubkey;
+
+          if (this.hostPubkeyHex) {
+            await this.node.allowAgent(this.hostPubkeyHex);
+          }
+
+          // Re-send join to register with the host again
+          const joinPayload = {
+            type: 'player:join' as const,
+            playerPeerId: this.node.getFingerprint(),
+            playerPubkeyHex: this.node.getPublicKeyHex(),
+            timestamp: Date.now(),
+            signature: '',
+          };
+          await this.node.broadcast([GAME_TAG], encodePayload(joinPayload));
+
+          console.log('[DriftPlayer] Reconnected to host!');
+          this.reconnecting = false;
+          this.reconnectAttempts = 0;
+          return;
+        }
+      } catch (err) {
+        console.error(`[DriftPlayer] Reconnect attempt ${this.reconnectAttempts} failed:`, err);
+      }
+    }
+
+    this.reconnecting = false;
+    if (this.reconnectAttempts >= DriftPlayer.MAX_RECONNECT_ATTEMPTS) {
+      console.error('[DriftPlayer] Max reconnect attempts reached. Giving up.');
+    }
   }
 }
