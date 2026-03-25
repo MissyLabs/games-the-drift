@@ -206,6 +206,22 @@
     renderStats();
   }
 
+  /**
+   * Flash a sector cell with a CSS animation class.
+   * @param {object} coords - {x, y}
+   * @param {string} flashClass - CSS class name ('claim-flash', 'decay-flash', 'build-flash')
+   */
+  function flashSector(coords, flashClass) {
+    if (!coords) return;
+    var cell = sectorGrid.querySelector('[data-x="' + coords.x + '"][data-y="' + coords.y + '"]');
+    if (!cell) return;
+    cell.classList.remove('claim-flash', 'decay-flash', 'build-flash');
+    // Force reflow to restart animation
+    void cell.offsetWidth;
+    cell.classList.add(flashClass);
+    setTimeout(function () { cell.classList.remove(flashClass); }, 900);
+  }
+
   function applyClaimEvent(e) {
     var sector = findSector(e.sector);
     if (!sector) return;
@@ -214,6 +230,7 @@
       node.owner = e.claimedBy;
     }
     renderGrid();
+    flashSector(e.sector, 'claim-flash');
     if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
       renderSectorDetails(selectedSector);
     }
@@ -232,6 +249,7 @@
       });
     }
     renderGrid();
+    flashSector(e.sector, 'build-flash');
     if (e.structure === 'teleporter') renderTeleporterLinks();
     if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
       renderSectorDetails(selectedSector);
@@ -247,6 +265,7 @@
       node.structures = [];
     }
     renderGrid();
+    flashSector(e.sector, 'decay-flash');
     if (selectedSector && sectorKey(selectedSector) === sectorKey(e.sector)) {
       renderSectorDetails(selectedSector);
     }

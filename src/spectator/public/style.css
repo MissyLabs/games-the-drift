@@ -534,6 +534,36 @@ main {
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
+/* Claim flash animation */
+.sector-cell.claim-flash {
+  animation: claimFlash 0.8s ease-out;
+}
+
+@keyframes claimFlash {
+  0% { box-shadow: 0 0 15px rgba(16, 185, 129, 0.6); border-color: var(--accent-green); }
+  100% { box-shadow: none; border-color: var(--border-color); }
+}
+
+/* Decay flash animation */
+.sector-cell.decay-flash {
+  animation: decayFlash 0.8s ease-out;
+}
+
+@keyframes decayFlash {
+  0% { box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); border-color: var(--accent-red); }
+  100% { box-shadow: none; border-color: var(--border-color); }
+}
+
+/* Build flash animation */
+.sector-cell.build-flash {
+  animation: buildFlash 0.8s ease-out;
+}
+
+@keyframes buildFlash {
+  0% { box-shadow: 0 0 15px rgba(59, 130, 246, 0.6); border-color: var(--accent-blue); }
+  100% { box-shadow: none; border-color: var(--border-color); }
+}
+
 /* Game stats panel */
 #game-stats {
   display: flex;
