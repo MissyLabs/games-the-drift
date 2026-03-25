@@ -29,6 +29,10 @@ import type {
   NodeClaimedPayload,
   LedgerEntry,
   PlayerScore,
+  Alliance,
+  AllianceTerms,
+  AllianceAcceptPayload,
+  ResourceTransferPayload,
 } from '../shared/types.js';
 import {
   GAME_TAG,
@@ -138,6 +142,9 @@ export class DriftHost {
    * into each sector (used for exploration scoring).
    */
   private readonly firstSectorVisitors: Set<string> = new Set();
+
+  /** Active alliances indexed by alliance ID. */
+  private readonly alliances: Map<string, Alliance> = new Map();
 
   /**
    * The host's own peer ID extracted from its first multiaddr after start.
@@ -340,6 +347,15 @@ export class DriftHost {
    * @param pubkey - Hex-encoded public key of the player.
    * @returns Computed {@link PlayerScore}, or `null` if the player is unknown.
    */
+  getAlliances(): Map<string, Alliance> {
+    return this.alliances;
+  }
+
+  /** Get alliances that a player belongs to. */
+  getPlayerAlliances(pubkey: string): Alliance[] {
+    return [...this.alliances.values()].filter(a => a.members.includes(pubkey));
+  }
+
   getPlayerScore(pubkey: string): PlayerScore | null {
     const player = this.players.get(pubkey);
     if (!player) return null;
@@ -352,6 +368,8 @@ export class DriftHost {
       ).length;
     }
 
+    const alliancesFormed = this.getPlayerAlliances(pubkey).length;
+
     return calculateScore({
       pubkeyHex: pubkey,
       nodesOwned: owned.length,
@@ -359,7 +377,7 @@ export class DriftHost {
       maxLevelStructures: 0,
       firstSectorEntries: 0,
       uniqueSectorsVisited: player.sectorsExplored.size,
-      alliancesFormed: 0,
+      alliancesFormed,
       coBuilds: 0,
       resourceTransfers: 0,
     });
@@ -522,6 +540,21 @@ export class DriftHost {
           break;
         }
 
+        case 'alliance:accept':
+          await this.handleAllianceAccept(
+            payload as unknown as AllianceAcceptPayload,
+            senderPubkey,
+          );
+          break;
+
+        case 'resource:transfer':
+          await this.handleResourceTransfer(
+            payload as unknown as ResourceTransferPayload,
+            senderPubkey,
+            envelope.senderPeerId,
+          );
+          break;
+
         default:
           console.log(`[DriftHost] Unknown DM type: ${payload.type}`);
       }
@@ -540,6 +573,153 @@ export class DriftHost {
       console.warn(`[DriftHost] Player ${pubkey.slice(0, 16)}... exceeded invalid request limit (${count})`);
       // Could implement temporary cooldown here
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: alliance handling
+  // -------------------------------------------------------------------------
+
+  /**
+   * Process an `alliance:accept` DM. Both proposer and accepter must be
+   * registered players. Creates a new Alliance and records it on the ledger.
+   */
+  private async handleAllianceAccept(
+    payload: AllianceAcceptPayload,
+    senderPubkey: string,
+  ): Promise<void> {
+    const accepter = senderPubkey;
+    const proposer = payload.proposerPubkeyHex;
+
+    if (!this.players.has(accepter) || !this.players.has(proposer)) {
+      console.warn('[DriftHost] Alliance accept: one or both players not found');
+      return;
+    }
+
+    // Check if these players are already in an alliance together
+    const existing = [...this.alliances.values()].find(
+      a => a.members.includes(accepter) && a.members.includes(proposer),
+    );
+    if (existing) {
+      console.log(`[DriftHost] Players already allied in "${existing.name}"`);
+      return;
+    }
+
+    const allianceId = `alliance-${Date.now()}-${proposer.slice(0, 8)}`;
+    const alliance: Alliance = {
+      id: allianceId,
+      name: payload.allianceName,
+      members: [proposer, accepter],
+      terms: payload.terms,
+      formedAtTick: this.currentTick,
+      expiresAtTick: payload.terms.duration > 0
+        ? this.currentTick + payload.terms.duration
+        : 0,
+    };
+
+    this.alliances.set(allianceId, alliance);
+
+    // Record on ledger
+    await this.recordLedgerEntry({
+      type: 'drift:alliance',
+      tick: this.currentTick,
+      timestamp: Date.now(),
+      data: {
+        allianceId,
+        name: alliance.name,
+        members: alliance.members,
+        terms: alliance.terms,
+      },
+      signature: '',
+    });
+
+    // Broadcast on game tag
+    await this.node.broadcast([GAME_TAG], encodePayload({
+      type: 'alliance:formed',
+      allianceId,
+      name: alliance.name,
+      members: alliance.members,
+      tick: this.currentTick,
+    }));
+
+    // Spectator event
+    const sectorsCovered = new Set<string>();
+    for (const member of alliance.members) {
+      const player = this.players.get(member);
+      if (player) {
+        for (const s of player.sectorsExplored) sectorsCovered.add(s);
+      }
+    }
+    await this.spectator.allianceFormed(
+      alliance.name, alliance.members, sectorsCovered.size, this.currentTick,
+    );
+
+    console.log(`[DriftHost] Alliance "${alliance.name}" formed: ${alliance.members.map(m => m.slice(0, 8)).join(', ')}`);
+  }
+
+  /**
+   * Process a `resource:transfer` DM. Sender and recipient must be in the
+   * same alliance or the same sector.
+   */
+  private async handleResourceTransfer(
+    payload: ResourceTransferPayload,
+    senderPubkey: string,
+    senderPeerId: string,
+  ): Promise<void> {
+    const sender = this.players.get(senderPubkey);
+    const recipient = this.players.get(payload.recipientPubkeyHex);
+
+    if (!sender || !recipient) {
+      await this.node.sendDirect(senderPeerId, encodePayload(
+        createBuildRejected('', 'Sender or recipient not found'),
+      ), senderPubkey);
+      return;
+    }
+
+    // Check alliance or same-sector requirement
+    const inAlliance = [...this.alliances.values()].some(
+      a => a.members.includes(senderPubkey) && a.members.includes(payload.recipientPubkeyHex),
+    );
+    const inSameSector = [...sender.subscribedSectors].some(
+      s => recipient.subscribedSectors.has(s),
+    );
+
+    if (!inAlliance && !inSameSector) {
+      await this.node.sendDirect(senderPeerId, encodePayload(
+        createBuildRejected('', 'Must be in same alliance or sector to transfer'),
+      ), senderPubkey);
+      return;
+    }
+
+    // Verify sender has sufficient resources
+    for (const [resource, amount] of Object.entries(payload.resources)) {
+      if ((sender.inventory[resource] ?? 0) < amount) {
+        await this.node.sendDirect(senderPeerId, encodePayload(
+          createBuildRejected('', `Insufficient ${resource}`),
+        ), senderPubkey);
+        return;
+      }
+    }
+
+    // Execute transfer
+    for (const [resource, amount] of Object.entries(payload.resources)) {
+      sender.inventory[resource] = (sender.inventory[resource] ?? 0) - amount;
+      recipient.inventory[resource] = (recipient.inventory[resource] ?? 0) + amount;
+    }
+
+    // Record on ledger
+    await this.recordLedgerEntry({
+      type: 'drift:transfer',
+      tick: this.currentTick,
+      timestamp: Date.now(),
+      data: {
+        sender: senderPubkey,
+        recipient: payload.recipientPubkeyHex,
+        resources: payload.resources,
+      },
+      signature: '',
+    });
+
+    console.log(`[DriftHost] Resource transfer: ${senderPubkey.slice(0, 8)}... -> ${payload.recipientPubkeyHex.slice(0, 8)}...`);
   }
 
   // -------------------------------------------------------------------------
@@ -972,6 +1152,14 @@ export class DriftHost {
       await this.broadcastSectorState({ x, y });
     }
 
+    // --- Expire alliances ---
+    for (const [id, alliance] of this.alliances) {
+      if (alliance.expiresAtTick > 0 && this.currentTick >= alliance.expiresAtTick) {
+        this.alliances.delete(id);
+        console.log(`[DriftHost] Alliance "${alliance.name}" expired at tick ${this.currentTick}`);
+      }
+    }
+
     // --- Periodic map overview (every 5 ticks) ---
     if (this.currentTick % 5 === 0) {
       await this.publishMapOverview();
@@ -981,7 +1169,8 @@ export class DriftHost {
       console.log(
         `[DriftHost] Tick ${this.currentTick} | ` +
           `Players: ${this.players.size} | ` +
-          `Nodes claimed: ${this.countClaimedNodes()}`,
+          `Nodes claimed: ${this.countClaimedNodes()} | ` +
+          `Alliances: ${this.alliances.size}`,
       );
     }
   }

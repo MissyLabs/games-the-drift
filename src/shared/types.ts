@@ -298,6 +298,75 @@ export interface TickUpdatePayload {
 }
 
 // ---------------------------------------------------------------------------
+// Alliance system
+// ---------------------------------------------------------------------------
+
+/** An active alliance between two or more players. */
+export interface Alliance {
+  /** Unique alliance identifier. */
+  id: string;
+  /** Human-readable alliance name. */
+  name: string;
+  /** Hex public keys of all member bots. */
+  members: string[];
+  /** Alliance terms. */
+  terms: AllianceTerms;
+  /** Tick when the alliance was formed. */
+  formedAtTick: number;
+  /** Tick when the alliance expires (0 = no expiry). */
+  expiresAtTick: number;
+}
+
+/** Terms of an alliance agreement. */
+export interface AllianceTerms {
+  resourceSharing: boolean;
+  coBuildEnabled: boolean;
+  mutualDefense: boolean;
+  /** Duration in ticks (0 = indefinite). */
+  duration: number;
+}
+
+/** Alliance proposal payload (Bot -> Bot via DM). */
+export interface AllianceProposePayload {
+  type: 'alliance:propose';
+  allianceName: string;
+  terms: AllianceTerms;
+  proposerPubkeyHex: string;
+  timestamp: number;
+  signature: string;
+}
+
+/** Alliance acceptance payload (Bot -> Bot via DM, then forwarded to host). */
+export interface AllianceAcceptPayload {
+  type: 'alliance:accept';
+  allianceName: string;
+  proposerPubkeyHex: string;
+  accepterPubkeyHex: string;
+  terms: AllianceTerms;
+  timestamp: number;
+  signature: string;
+}
+
+/** Alliance leave payload. */
+export interface AllianceLeavePayload {
+  type: 'alliance:leave';
+  allianceName: string;
+  leaverPubkeyHex: string;
+  timestamp: number;
+  signature: string;
+}
+
+/** Resource transfer payload (Bot -> Host via DM). */
+export interface ResourceTransferPayload {
+  type: 'resource:transfer';
+  senderPubkeyHex: string;
+  recipientPubkeyHex: string;
+  resources: ResourceInventory;
+  timestamp: number;
+  signature: string;
+}
+
+// ---------------------------------------------------------------------------
 // Spectator feed
 // ---------------------------------------------------------------------------
 
