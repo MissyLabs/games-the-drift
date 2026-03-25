@@ -102,12 +102,19 @@ describe('calculateScore', () => {
   });
 
   describe('cooperation score', () => {
-    it('is always 0 in the MVP regardless of alliances, co-builds, or transfers', () => {
+    it('computes from alliances, co-builds, and transfers', () => {
       const input = makeInput({
-        alliancesFormed: 10,
-        coBuilds: 5,
-        resourceTransfers: 20,
+        alliancesFormed: 2,
+        coBuilds: 3,
+        resourceTransfers: 5,
       });
+      const result = calculateScore(input);
+      // 2*5 + 3*2 + 5*1 = 10 + 6 + 5 = 21
+      expect(result.cooperation).toBe(21);
+    });
+
+    it('is 0 when no cooperation actions taken', () => {
+      const input = makeInput();
       expect(calculateScore(input).cooperation).toBe(0);
     });
   });

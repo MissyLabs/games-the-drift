@@ -16,6 +16,9 @@ import {
   SCORE_MAX_LEVEL_STRUCTURE,
   SCORE_FIRST_SECTOR,
   SCORE_UNIQUE_SECTOR,
+  SCORE_ALLIANCE_FORMED,
+  SCORE_CO_BUILD,
+  SCORE_RESOURCE_TRANSFER,
 } from './constants.js';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +90,9 @@ export interface ScoreInput {
  *                 + `maxLevelStructures * SCORE_MAX_LEVEL_STRUCTURE`
  * - **exploration** = `firstSectorEntries * SCORE_FIRST_SECTOR`
  *                   + `uniqueSectorsVisited * SCORE_UNIQUE_SECTOR`
- * - **cooperation** = 0 (MVP — alliance system not yet implemented)
+ * - **cooperation** = `alliancesFormed * SCORE_ALLIANCE_FORMED`
+ *                   + `coBuilds * SCORE_CO_BUILD`
+ *                   + `resourceTransfers * SCORE_RESOURCE_TRANSFER`
  * - **overall** = `territory * SCORE_WEIGHT_TERRITORY`
  *               + `exploration * SCORE_WEIGHT_EXPLORATION`
  *               + `cooperation * SCORE_WEIGHT_COOPERATION`
@@ -105,12 +110,10 @@ export function calculateScore(input: ScoreInput): PlayerScore {
     input.firstSectorEntries * SCORE_FIRST_SECTOR +
     input.uniqueSectorsVisited * SCORE_UNIQUE_SECTOR;
 
-  // MVP: alliance, co-build, and transfer cooperation scoring is not yet
-  // implemented.  The cooperation sub-score is fixed at 0 and the input
-  // fields (alliancesFormed, coBuilds, resourceTransfers) are accepted in
-  // the interface to allow a seamless upgrade path when the alliance system
-  // ships.
-  const cooperation = 0;
+  const cooperation =
+    input.alliancesFormed * SCORE_ALLIANCE_FORMED +
+    input.coBuilds * SCORE_CO_BUILD +
+    input.resourceTransfers * SCORE_RESOURCE_TRANSFER;
 
   const overall =
     territory * SCORE_WEIGHT_TERRITORY +
