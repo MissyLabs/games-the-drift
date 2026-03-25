@@ -73,6 +73,16 @@ export const BEACON_BUILD_TICKS = 2;
 /** Beacon increases production rate of all extractors in the sector. */
 export const BEACON_BONUS_RATE = 1;
 
+/** CRYSTAL + ORE cost to build a wall. */
+export const WALL_BUILD_COST_CRYSTAL = 8;
+export const WALL_BUILD_COST_ORE = 5;
+
+/** Ticks required to complete a wall build. */
+export const WALL_BUILD_TICKS = 2;
+
+/** Decay resistance multiplier for nodes with a wall (structures decay slower). */
+export const WALL_DECAY_RESISTANCE = 0.5;
+
 // ---------------------------------------------------------------------------
 // Resources
 // ---------------------------------------------------------------------------

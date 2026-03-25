@@ -3,6 +3,7 @@ import {
   MAX_STRUCTURES_PER_NODE, EXTRACTOR_BUILD_TICKS, EXTRACTOR_BUILD_COST,
   REFINERY_BUILD_TICKS, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
   BEACON_BUILD_COST, BEACON_BUILD_TICKS,
+  WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE, WALL_BUILD_TICKS,
 } from '../shared/constants.js';
 
 /** Get build cost for a structure type. */
@@ -11,6 +12,7 @@ export function getBuildCost(structureType: StructureType): ResourceInventory {
     case 'extractor': return { CRYSTAL: EXTRACTOR_BUILD_COST };
     case 'refinery': return { CRYSTAL: REFINERY_BUILD_COST_CRYSTAL, ORE: REFINERY_BUILD_COST_ORE };
     case 'beacon': return { CRYSTAL: BEACON_BUILD_COST };
+    case 'wall': return { CRYSTAL: WALL_BUILD_COST_CRYSTAL, ORE: WALL_BUILD_COST_ORE };
   }
 }
 
@@ -20,6 +22,7 @@ export function getBuildTicks(structureType: StructureType): number {
     case 'extractor': return EXTRACTOR_BUILD_TICKS;
     case 'refinery': return REFINERY_BUILD_TICKS;
     case 'beacon': return BEACON_BUILD_TICKS;
+    case 'wall': return WALL_BUILD_TICKS;
   }
 }
 

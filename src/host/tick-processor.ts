@@ -3,6 +3,7 @@ import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEve
 import {
   DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE, REFINERY_PRODUCTION_RATE,
   BEACON_BONUS_RATE, DECAY_HEALTH_PER_TICK, REPAIR_HEALTH_PER_TICK,
+  WALL_DECAY_RESISTANCE,
 } from '../shared/constants.js';
 import { SectorManager } from './sector-manager.js';
 
@@ -114,11 +115,19 @@ export class TickProcessor {
         const ticksAbsent = isPresent ? 0 : (currentTick - player.lastSeenTick);
 
         if (ticksAbsent >= DECAY_THRESHOLD) {
+          // Wall structures reduce decay rate for all structures on the node
+          const hasWall = node.structures.some(
+            s => s.type === 'wall' && s.buildProgress >= 100 && s.health > 0,
+          );
+          const decayRate = hasWall
+            ? Math.round(DECAY_HEALTH_PER_TICK * WALL_DECAY_RESISTANCE)
+            : DECAY_HEALTH_PER_TICK;
+
           // Gradual decay: reduce health of all structures
           let allDestroyed = true;
           for (const structure of node.structures) {
             if (structure.buildProgress < 100) continue; // Don't decay incomplete builds
-            structure.health = Math.max(0, structure.health - DECAY_HEALTH_PER_TICK);
+            structure.health = Math.max(0, structure.health - decayRate);
             if (structure.health > 0) allDestroyed = false;
           }
 

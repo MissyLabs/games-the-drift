@@ -1,7 +1,8 @@
 import type { NodeState, ResourceInventory, StructureType } from '../shared/types.js';
 import {
   EXTRACTOR_BUILD_COST, REFINERY_BUILD_COST_CRYSTAL, REFINERY_BUILD_COST_ORE,
-  BEACON_BUILD_COST, MAX_STRUCTURES_PER_NODE,
+  BEACON_BUILD_COST, WALL_BUILD_COST_CRYSTAL, WALL_BUILD_COST_ORE,
+  MAX_STRUCTURES_PER_NODE,
 } from '../shared/constants.js';
 
 export interface BuildDecision {
@@ -39,7 +40,7 @@ export class Builder {
 
     if (!buildableNode) return null;
 
-    // Strategy: try refinery first, then beacon, then extractor
+    // Strategy: try refinery first, then beacon, then wall for defense, then extractor
     if (crystals >= REFINERY_BUILD_COST_CRYSTAL && ore >= REFINERY_BUILD_COST_ORE) {
       // Only build refinery if we don't already have one on this node
       const hasRefinery = buildableNode.structures.some(
@@ -59,6 +60,20 @@ export class Builder {
       if (!hasBeacon) {
         this.buildCount++;
         return { nodeId: buildableNode.nodeId, structure: 'beacon' };
+      }
+    }
+
+    // Build wall on nodes with existing structures for decay protection
+    if (crystals >= WALL_BUILD_COST_CRYSTAL && ore >= WALL_BUILD_COST_ORE) {
+      const hasWall = buildableNode.structures.some(
+        s => s.type === 'wall' && s.buildProgress >= 100,
+      );
+      const hasOtherStructures = buildableNode.structures.some(
+        s => s.type !== 'wall' && s.buildProgress >= 100,
+      );
+      if (!hasWall && hasOtherStructures) {
+        this.buildCount++;
+        return { nodeId: buildableNode.nodeId, structure: 'wall' };
       }
     }
 

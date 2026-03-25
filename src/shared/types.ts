@@ -15,7 +15,7 @@ export type ResourceType = 'CRYSTAL' | 'ORE' | 'PLASMA';
 export const RESOURCE_TYPES: readonly ResourceType[] = ['CRYSTAL', 'ORE', 'PLASMA'] as const;
 
 /** Buildable structure types. */
-export type StructureType = 'extractor' | 'refinery' | 'beacon';
+export type StructureType = 'extractor' | 'refinery' | 'beacon' | 'wall';
 
 /** Proof-of-work challenge variant. */
 export type ChallengeType = 'hash-preimage';
