@@ -384,6 +384,60 @@
 - **Crafting recipes**: All have id, name, inputs, outputs, craftTicks, minLevel
 - **Scoring weights**: Sum to 1.0
 
+### PlayerManager Lifecycle (Session 10)
+- **Join validation**: Player join creates state, trust granted, spectator notified
+- **Duplicate join**: Re-join of already-registered player handled gracefully
+- **Leave cleanup**: Player leave removes state, trust revoked, spectator notified
+- **Disconnect handling**: Builds/crafts cancelled with refund, sectors cleared
+- **Sector enter**: Subscribes player, broadcasts sector state
+- **Sector overcrowding**: Entry rejected at MAX_PLAYERS_PER_SECTOR
+- **Cleanup stale data**: Departed player maps pruned correctly
+
+### DriftPlayer Lifecycle (Session 10)
+- **Construction**: DriftPlayer initialises with correct defaults
+- **Inventory management**: Resource tracking across add/deduct operations
+- **Strategy assignment**: Explorer, solver, builder modules attached correctly
+
+### Host Handler Edge Cases (Session 10)
+- **Build cost lookup**: Correct costs for all structure types
+- **Challenge generation**: Deterministic per seed+coords+tick
+- **Sector state broadcast**: Includes all nodes, structures, events
+- **Crafting validation**: Recipe, structure, level, resource checks
+- **Scoring integration**: Score computation from handler context
+
+### Resource Transfer Edge Cases (Session 10)
+- **Negative amount**: Rejected with validation error
+- **Zero amount**: Accepted as no-op
+- **Fractional amount**: Rejected (positive integers only)
+- **Exceeds balance**: Rejected when sender lacks funds
+- **Balance cap**: Recipient capped at MAX_RESOURCE_BALANCE
+- **Multi-resource transfer**: Each resource type validated independently
+- **Non-allied transfer**: Rejected without alliance or same-sector
+
+### Persistence Error Handling (Session 10)
+- **Corrupted JSON file**: Returns null or throws descriptively
+- **Missing fields**: Partial state handled with defaults
+- **Roundtrip fidelity**: All data types survive save/load cycle
+- **Deserialize edge cases**: Empty arrays, null values, missing keys
+
+### Tick Crafting Events (Session 10)
+- **Craft queue progression**: ticksRemaining decrements each tick
+- **Craft completion**: Output resources added, queue entry removed
+- **Multiple crafts**: Independent progression per queue entry
+- **Production during craft**: Extractors still produce while crafts in progress
+
+### Game Flow Integration (Session 10)
+- **Claim-build-produce**: Full cycle from claim through resource production
+- **Multi-player flow**: Multiple players with independent game states
+- **Alliance in flow**: Alliance formation affects co-build scoring
+- **Decay in flow**: Absent player structures decay over time
+
+### World Determinism (Session 10)
+- **Seed determinism**: Same seed always produces identical world
+- **Terrain distribution**: All terrain types appear across sectors
+- **Lazy sector matching**: On-demand sector matches initial generation
+- **Cross-seed divergence**: Different seeds produce different layouts
+
 ## Edge Cases Not Yet Covered (Future Work)
 
 ### Network-Level

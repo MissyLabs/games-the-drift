@@ -192,6 +192,18 @@
 - AllianceManager rejects formAlliance when proposer === accepter
 - Prevents degenerate self-alliances that could exploit cooperation scoring
 
+### Upgrade Request Field Validation (Session 10)
+- **Status**: IMPLEMENTED
+- upgrade:request DMs now validated for required `sector` and `builderPubkeyHex` fields
+- Previously only checked signature and ownership but not field presence
+- Prevents malformed upgrade requests from reaching game logic
+
+### Static Import Fix (Session 10)
+- **Status**: FIXED
+- `getBuildCost` was loaded via dynamic `import()` which could fail at runtime
+- Replaced with static import for compile-time safety and deterministic module resolution
+- Eliminates potential race condition where dynamic import resolves after state change
+
 ## Security Concerns
 
 ### Low Priority
@@ -229,3 +241,5 @@
 | Challenge specialization | Per-tick challenge rotation (type may change) | DONE |
 | Upgrade spoofing | Envelope sender vs claimed pubkey verification | DONE |
 | Self-alliance scoring exploit | AllianceManager rejects proposer === accepter | DONE |
+| Malformed upgrade requests | Field validation for sector + builderPubkeyHex | DONE |
+| Dynamic import failure | Static import of getBuildCost for compile-time safety | DONE |

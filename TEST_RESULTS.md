@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 864
-- **Passing**: 864
+- **Total Tests**: 1,012
+- **Passing**: 1,012
 - **Failing**: 0
-- **Test Files**: 47
+- **Test Files**: 55
 - **Duration**: ~19 seconds
-- **Last Run**: Session 9
+- **Last Run**: Session 10
 
 ## Test Files
 
@@ -60,10 +60,18 @@
 | explorer-solver.test.ts | 16 | Explorer navigation, terrain preference, Solver concurrency |
 | builder.test.ts | 19 | Builder: build/upgrade/craft decisions, resource priority |
 | session9-additional.test.ts | 30 | World determinism, messages, scoring, reputation, constants |
+| drift-player-lifecycle.test.ts | 17 | DriftPlayer construction, inventory, strategies |
+| host-handlers.test.ts | 37 | Build costs, challenges, sectors, crafting, scoring |
+| resource-transfer-edge.test.ts | 22 | Validation, balance caps, multi-resource transfers |
+| persistence-errors.test.ts | 8 | Corrupted files, roundtrip, deserialize edge cases |
+| tick-crafting-events.test.ts | 10 | Craft queue, progression, production |
+| player-manager.test.ts | 30 | Join, leave, disconnect, sector enter, cleanup |
+| game-flow.test.ts | 11 | Claim-build-produce, multi-player, alliances, decay |
+| world-determinism.test.ts | 13 | Seed determinism, terrain, lazy sectors |
 
 ## Test Categories
 
-### Unit Tests (~530)
+### Unit Tests (~620)
 - World generator determinism and correctness
 - Challenge generation and solution verification (3 types)
 - Sector manager CRUD operations
@@ -75,14 +83,14 @@
 - Cross-game reputation computation from ledger entries
 - Pubkey format validation
 
-### Integration Tests (~90)
+### Integration Tests (~100)
 - Full game flow: join → explore → solve → claim → build → score
 - Multi-player competition scenarios
 - Alliance formation and resource sharing
 - Disconnect/reconnect with state preservation
 - Crafting with resource deduction and output
 
-### Edge Case Tests (~200)
+### Edge Case Tests (~250)
 - Wall decay resistance
 - Simultaneous claim attempts
 - Max structures per node
@@ -117,6 +125,15 @@
 - Reputation computation determinism
 - Self-alliance prevention
 - Upgrade pubkey mismatch detection
+- PlayerManager join/leave/disconnect lifecycle
+- PlayerManager sector enter and cleanup
+- DriftPlayer construction and inventory management
+- Host handler build costs, challenges, crafting, scoring
+- Resource transfer validation, balance caps, multi-resource
+- Persistence error handling (corrupted files, deserialization)
+- Tick crafting queue progression and production
+- Game flow: claim-build-produce, multi-player, alliances, decay
+- World seed determinism, terrain distribution, lazy sectors
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors

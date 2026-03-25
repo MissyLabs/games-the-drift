@@ -162,3 +162,4 @@ executing.  The pipeline for each DM is:
 - Graceful leave: player broadcasts player:leave before stop (session 7)
 - Overcrowding: sector:enter rejected for full sectors, player falls back (session 7)
 - Join rate limiting: rapid joins within 10s cooldown silently rejected (session 7)
+- Session 10: No connectivity changes. PlayerManager extraction was an internal refactor with no impact on message flow, tag structure, or network behavior.
