@@ -19,7 +19,7 @@
    - drift-host.ts reduced from 1,593 to 868 lines (-725)
    - DriftHost now purely orchestrates lifecycle, tick loop, and delegates
 
-2. **Test expansion**: 1,307 → 1,501 tests (+194) across 12 new test files:
+2. **Test expansion**: 1,307 → 1,535 tests (+228) across 14 new test files:
    - dm-dispatcher.test.ts: 24 tests (dispatch routing, validation, pubkey mismatch)
    - dm-dispatcher-handlers.test.ts: 16 tests (claim flows, build enqueue, upgrade rollback, craft, transfer caps)
    - host-state-transitions.test.ts: 15 tests (lifecycle states, options, accessors)
@@ -32,6 +32,8 @@
    - alliance-manager-edge.test.ts: 16 tests (formation, limits, queries, leave, expiry)
    - score-manager-edge.test.ts: 15 tests (co-builds, transfers, sector entry, cleanup, restore)
    - player-manager-lifecycle.test.ts: 17 tests (join, sector enter, disconnect, marking)
+   - dm-validator-edge.test.ts: 10 tests (dedup, timestamps, cooldowns, malformed payloads)
+   - message-helpers.test.ts: 24 tests (encode/decode, factories, nonces, validation, signing)
 
 ### Completed Components
 
@@ -39,7 +41,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,501 tests, all passing (~21s)
+- [x] 1,535 tests, all passing (~21s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -122,11 +124,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,501/1,501 passing (82 test files)
+- Tests: 1,535/1,535 passing (84 test files)
 - Leyline SDK: built and integrated
-- Commits: 154 on master
+- Commits: 158 on master
 - Source: 25 files, ~8,087 lines
-- Tests: 82 files, ~21,821 lines
+- Tests: 84 files, ~22,180 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
