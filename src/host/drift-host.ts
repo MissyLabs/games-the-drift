@@ -16,6 +16,7 @@
 import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
 import { DmValidator } from './dm-validator.js';
 import { AllianceManager } from './alliance-manager.js';
+import { ScoreManager } from './score-manager.js';
 import { Logger } from '../shared/logger.js';
 import type {
   PlayerState,
@@ -77,7 +78,7 @@ import { SectorManager } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
 import { StatePersistence, type GameSnapshot } from './state-persistence.js';
-import { calculateScore, type ScoreInput } from '../shared/scoring.js';
+// scoring is now handled by ScoreManager
 
 // ---------------------------------------------------------------------------
 // Public options type
@@ -167,20 +168,11 @@ export class DriftHost {
   private readonly persistence: StatePersistence;
   private saveTimer: ReturnType<typeof setInterval> | null = null;
 
-  /**
-   * Tracks `"pubkeyHex:sectorKey"` pairs — all players who visited each sector.
-   * Used for persistence and scoring context.
-   */
-  private readonly firstSectorVisitors: Set<string> = new Set();
-
-  /**
-   * Maps sector key → pubkey of the first bot to enter that sector.
-   * Used for +2 "first to enter" exploration scoring.
-   */
-  private readonly sectorFirstEntrant: Map<string, string> = new Map();
-
   /** Alliance lifecycle management. */
   private readonly allianceManager = new AllianceManager();
+
+  /** Scoring state and computation. */
+  private readonly scoreManager = new ScoreManager();
 
   /**
    * The host's own peer ID extracted from its first multiaddr after start.
@@ -337,26 +329,7 @@ export class DriftHost {
 
     // Restore scoring counters from snapshot
     if (snapshot && snapshot.seed === this.seed) {
-      if (snapshot.coBuildsCount) {
-        for (const [k, v] of Object.entries(snapshot.coBuildsCount)) {
-          this.coBuildsCount.set(k, v);
-        }
-      }
-      if (snapshot.resourceTransfersCount) {
-        for (const [k, v] of Object.entries(snapshot.resourceTransfersCount)) {
-          this.resourceTransfersCount.set(k, v);
-        }
-      }
-      if (snapshot.firstSectorVisitors) {
-        for (const key of snapshot.firstSectorVisitors) {
-          this.firstSectorVisitors.add(key);
-        }
-      }
-      if (snapshot.sectorFirstEntrant) {
-        for (const [k, v] of Object.entries(snapshot.sectorFirstEntrant)) {
-          this.sectorFirstEntrant.set(k, v);
-        }
-      }
+      this.scoreManager.restore(snapshot);
     }
 
     this.spectator = new SpectatorPublisher(this.node);
@@ -527,35 +500,17 @@ export class DriftHost {
     const player = this.players.get(pubkey);
     if (!player) return null;
 
-    const owned = this.sectorManager.getOwnedNodes(pubkey);
-    let structuresBuilt = 0;
-    for (const { node } of owned) {
-      structuresBuilt += node.structures.filter(
-        (s) => s.buildProgress >= 100,
-      ).length;
-    }
+    return this.scoreManager.computeScore(
+      pubkey,
+      player,
+      this.sectorManager,
+      (p) => this.getPlayerAlliances(p),
+    );
+  }
 
-    const alliancesFormed = this.getPlayerAlliances(pubkey).length;
-
-    // Count max-level structures
-    let maxLevelStructures = 0;
-    for (const { node } of owned) {
-      maxLevelStructures += node.structures.filter(
-        (s) => s.buildProgress >= 100 && s.level >= 3,
-      ).length;
-    }
-
-    return calculateScore({
-      pubkeyHex: pubkey,
-      nodesOwned: owned.length,
-      structuresBuilt,
-      maxLevelStructures,
-      firstSectorEntries: this.countFirstSectorEntries(pubkey),
-      uniqueSectorsVisited: player.sectorsExplored.size,
-      alliancesFormed,
-      coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
-      resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
-    });
+  /** Expose the ScoreManager for testing. */
+  getScoreManager(): ScoreManager {
+    return this.scoreManager;
   }
 
   /**
@@ -838,13 +793,19 @@ export class DriftHost {
           );
           break;
 
-        case 'upgrade:request':
+        case 'upgrade:request': {
+          const upgradePayload = payload as unknown as { type: string; nodeId: string; sector: Coords; structureIndex: number; builderPubkeyHex: string };
+          if (upgradePayload.builderPubkeyHex && upgradePayload.builderPubkeyHex !== senderPubkey) {
+            this.log.warn(` Upgrade pubkey mismatch: claimed ${upgradePayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
+            return;
+          }
           await this.handleUpgradeRequest(
-            payload as unknown as { type: string; nodeId: string; sector: Coords; structureIndex: number; builderPubkeyHex: string },
+            upgradePayload,
             envelope.senderPeerId,
             senderPubkey,
           );
           break;
+        }
 
         case 'craft:request': {
           const craftPayload = payload as unknown as CraftRequestPayload;
@@ -871,12 +832,8 @@ export class DriftHost {
 
   // NOTE: DM validation (dedup, cooldowns, rate limiting, signature
   // verification) is handled by this.dmValidator (see dm-validator.ts).
-
-  /** Counter for co-builds per player (pubkey → count). */
-  private readonly coBuildsCount: Map<string, number> = new Map();
-
-  /** Counter for resource transfers per player (pubkey → count). */
-  private readonly resourceTransfersCount: Map<string, number> = new Map();
+  // NOTE: Scoring state (co-builds, transfers, first-sector-entrants) is
+  // managed by this.scoreManager (see score-manager.ts).
 
   /** Last sector:enter timestamp per player (pubkey → timestamp). */
   private readonly lastSectorEnterTime: Map<string, number> = new Map();
@@ -1065,10 +1022,7 @@ export class DriftHost {
     });
 
     // Track resource transfers for scoring
-    this.resourceTransfersCount.set(
-      senderPubkey,
-      (this.resourceTransfersCount.get(senderPubkey) ?? 0) + 1,
-    );
+    this.scoreManager.incrementResourceTransfers(senderPubkey);
 
     // Publish spectator event
     await this.spectator.resourceTransferred(
@@ -1429,16 +1383,8 @@ export class DriftHost {
       }
     }
 
-    // Track whether this player is the first to enter this sector.
-    const visitorKey = `${playerPubkey}:${key}`;
-    if (!this.firstSectorVisitors.has(visitorKey)) {
-      this.firstSectorVisitors.add(visitorKey);
-    }
-
-    // Record the first entrant for exploration scoring (+2 bonus).
-    if (!this.sectorFirstEntrant.has(key)) {
-      this.sectorFirstEntrant.set(key, playerPubkey);
-    }
+    // Track first-sector-entrant for exploration scoring (+2 bonus).
+    this.scoreManager.recordSectorEntry(playerPubkey, key);
 
     // Ensure the host is subscribed to this sector tag so it can broadcast.
     const tag = sectorTag(sector.x, sector.y);
@@ -1718,10 +1664,7 @@ export class DriftHost {
           return builderAlliances.some(a => a.members.includes(pubkey));
         });
         if (alliedInSector) {
-          this.coBuildsCount.set(
-            build.builder,
-            (this.coBuildsCount.get(build.builder) ?? 0) + 1,
-          );
+          this.scoreManager.incrementCoBuilds(build.builder);
         }
       }
 
@@ -1870,14 +1813,6 @@ export class DriftHost {
     return count;
   }
 
-  /** Count sectors where this player was the first entrant. */
-  private countFirstSectorEntries(pubkey: string): number {
-    let count = 0;
-    for (const first of this.sectorFirstEntrant.values()) {
-      if (first === pubkey) count++;
-    }
-    return count;
-  }
 
   private countClaimedNodes(): number {
     let count = 0;
@@ -1990,10 +1925,10 @@ export class DriftHost {
       this.allianceManager.getAll(),
       this.sectorManager.getBuildQueue(),
       this.tickProcessor.getCraftQueue(),
-      this.coBuildsCount,
-      this.resourceTransfersCount,
-      this.firstSectorVisitors,
-      this.sectorFirstEntrant,
+      this.scoreManager.getCoBuildsMap(),
+      this.scoreManager.getResourceTransfersMap(),
+      this.scoreManager.getFirstSectorVisitors(),
+      this.scoreManager.getSectorFirstEntrant(),
     );
   }
 
@@ -2022,19 +1957,8 @@ export class DriftHost {
       }
     }
 
-    // Clean coBuildsCount / resourceTransfersCount for players who left
-    for (const pubkey of this.coBuildsCount.keys()) {
-      if (!this.players.has(pubkey)) {
-        this.coBuildsCount.delete(pubkey);
-        cleaned++;
-      }
-    }
-    for (const pubkey of this.resourceTransfersCount.keys()) {
-      if (!this.players.has(pubkey)) {
-        this.resourceTransfersCount.delete(pubkey);
-        cleaned++;
-      }
-    }
+    // Clean scoring state for players who left
+    cleaned += this.scoreManager.cleanup(this.players);
 
     if (cleaned > 0) {
       this.log.info(` Long-session cleanup: pruned ${cleaned} stale map entries`);
@@ -2060,36 +1984,21 @@ export class DriftHost {
     pubkey: string,
     player: PlayerState,
   ): Promise<void> {
+    const score = this.scoreManager.computeScore(
+      pubkey, player, this.sectorManager, (p) => this.getPlayerAlliances(p),
+    );
+
     const owned = this.sectorManager.getOwnedNodes(pubkey);
     let structuresBuilt = 0;
-    for (const { node } of owned) {
-      structuresBuilt += node.structures.filter(
-        (s) => s.buildProgress >= 100,
-      ).length;
-    }
-
-    const alliancesFormed = this.getPlayerAlliances(pubkey).length;
-
     let maxLevelStructures = 0;
     for (const { node } of owned) {
-      maxLevelStructures += node.structures.filter(
-        (s) => s.buildProgress >= 100 && s.level >= 3,
-      ).length;
+      for (const s of node.structures) {
+        if (s.buildProgress >= 100) {
+          structuresBuilt++;
+          if (s.level >= 3) maxLevelStructures++;
+        }
+      }
     }
-
-    const scoreInput: ScoreInput = {
-      pubkeyHex: pubkey,
-      nodesOwned: owned.length,
-      structuresBuilt,
-      maxLevelStructures,
-      firstSectorEntries: this.countFirstSectorEntries(pubkey),
-      uniqueSectorsVisited: player.sectorsExplored.size,
-      alliancesFormed,
-      coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
-      resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
-    };
-
-    const score = calculateScore(scoreInput);
 
     await this.recordLedgerEntry({
       type: 'drift:session-summary',
@@ -2103,9 +2012,9 @@ export class DriftHost {
         structuresBuilt,
         maxLevelStructures,
         sectorsExplored: player.sectorsExplored.size,
-        alliancesFormed,
-        coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
-        resourceTransfers: this.resourceTransfersCount.get(pubkey) ?? 0,
+        alliancesFormed: this.getPlayerAlliances(pubkey).length,
+        coBuilds: this.scoreManager.getCoBuilds(pubkey),
+        resourceTransfers: this.scoreManager.getResourceTransfers(pubkey),
         ticksPlayed: this.currentTick - player.joinedTick,
       },
       signature: '',
