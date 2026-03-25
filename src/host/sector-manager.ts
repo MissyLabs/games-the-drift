@@ -32,10 +32,12 @@ export class SectorManager {
   private sectors: Map<string, SectorState>;
   private buildQueue: Map<string, BuildQueueEntry> = new Map();  // nodeId -> entry
   private worldSeed: string;
+  private exploreRadius: number;
 
-  constructor(sectors: Map<string, SectorState>, worldSeed: string = '') {
+  constructor(sectors: Map<string, SectorState>, worldSeed: string = '', exploreRadius?: number) {
     this.sectors = sectors;
     this.worldSeed = worldSeed;
+    this.exploreRadius = exploreRadius ?? 0; // 0 = use default from constants
   }
 
   /**
@@ -48,7 +50,7 @@ export class SectorManager {
     if (existing) return existing;
 
     // Lazy generation: create the sector on-demand if within bounds
-    if (this.worldSeed && isInBounds(coords)) {
+    if (this.worldSeed && isInBounds(coords, this.exploreRadius || undefined)) {
       const sector = generateSector(this.worldSeed, coords);
       this.sectors.set(key, sector);
       return sector;

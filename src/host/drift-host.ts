@@ -92,6 +92,8 @@ export interface DriftHostOptions {
   dataDir?: string;
   /** TCP port for the underlying libp2p node.  Defaults to `9876`. */
   port?: number;
+  /** Maximum explore radius from origin.  0 = use constant default. */
+  exploreRadius?: number;
 }
 
 /** Possible lifecycle states of the host. */
@@ -138,6 +140,7 @@ export class DriftHost {
   private readonly seed: string;
   private currentTick = 0;
   private readonly tickInterval: number;
+  private readonly exploreRadius: number;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private gameState: GameState = 'lobby';
 
@@ -179,6 +182,7 @@ export class DriftHost {
   constructor(options: DriftHostOptions = {}) {
     this.seed = options.seed ?? generateSeed();
     this.tickInterval = options.tickInterval ?? TICK_INTERVAL;
+    this.exploreRadius = options.exploreRadius ?? 0;
     this.persistence = new StatePersistence(options.dataDir ?? './data/host');
 
     const events: MagicNodeEvents = {
@@ -258,7 +262,7 @@ export class DriftHost {
           activeEvent: ss.activeEvent,
         });
       }
-      this.sectorManager = new SectorManager(sectors, this.seed);
+      this.sectorManager = new SectorManager(sectors, this.seed, this.exploreRadius);
 
       // Restore players
       for (const sp of snapshot.players) {
@@ -284,7 +288,7 @@ export class DriftHost {
     } else {
       // Fresh start: generate the initial world grid from the seed.
       const sectors = generateWorld(this.seed);
-      this.sectorManager = new SectorManager(sectors, this.seed);
+      this.sectorManager = new SectorManager(sectors, this.seed, this.exploreRadius);
     }
 
     this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);

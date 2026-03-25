@@ -205,9 +205,10 @@ export function getAdjacentSectors(coords: Coords): Coords[] {
 /**
  * Check whether a coordinate pair is within the explorable world bounds.
  */
-export function isInBounds(coords: Coords): boolean {
-  if (MAX_EXPLORE_RADIUS <= 0) return true;
-  return Math.abs(coords.x) <= MAX_EXPLORE_RADIUS && Math.abs(coords.y) <= MAX_EXPLORE_RADIUS;
+export function isInBounds(coords: Coords, radius?: number): boolean {
+  const r = radius ?? MAX_EXPLORE_RADIUS;
+  if (r <= 0) return true;
+  return Math.abs(coords.x) <= r && Math.abs(coords.y) <= r;
 }
 
 /**
