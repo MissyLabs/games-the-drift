@@ -1,0 +1,1061 @@
+/**
+ * DriftHost -- main host bot for The Drift game.
+ *
+ * Wraps a MagicNode instance (composition, not inheritance) and manages:
+ *   - World generation and the tick loop
+ *   - Player join/leave via the `game:drift` pub/sub tag
+ *   - Challenge solution and build request handling via encrypted DMs
+ *   - Sector state broadcasting on per-sector tags
+ *   - Shared-ledger event recording
+ *   - Spectator feed publishing
+ *
+ * MagicNode's `publicKey`, `privateKey`, and `libp2p` fields are `protected`
+ * and intentionally inaccessible here.  Only the documented public API is used.
+ */
+
+import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
+import type {
+  PlayerState,
+  SectorState,
+  NodeState,
+  Coords,
+  GameConfig,
+  ResourceInventory,
+  WorldInitPayload,
+  SectorStatePayload,
+  PlayerJoinPayload,
+  ChallengeSolutionPayload,
+  BuildRequestPayload,
+  NodeClaimedPayload,
+  LedgerEntry,
+  PlayerScore,
+} from '../shared/types.js';
+import {
+  GAME_TAG,
+  SPECTATE_TAG,
+  sectorTag,
+  TICK_INTERVAL,
+  GRID_SIZE,
+  DECAY_THRESHOLD,
+  MAX_STRUCTURES_PER_NODE,
+  CHALLENGE_DIFFICULTY_BASE,
+  EXTRACTOR_BUILD_COST,
+} from '../shared/constants.js';
+import {
+  encodePayload,
+  decodePayload,
+  createWorldInit,
+  createNodeClaimed,
+  createBuildComplete,
+  createBuildRejected,
+  createAlreadyClaimed,
+  createResourceProduced,
+  createTickUpdate,
+  verifyPayload,
+} from '../shared/messages.js';
+import { generateWorld, generateSeed, generateChallenge } from './world-generator.js';
+import { verifySolution } from './challenge-generator.js';
+import { SectorManager } from './sector-manager.js';
+import { TickProcessor } from './tick-processor.js';
+import { SpectatorPublisher } from './spectator-publisher.js';
+import { calculateScore, type ScoreInput } from '../shared/scoring.js';
+
+// ---------------------------------------------------------------------------
+// Public options type
+// ---------------------------------------------------------------------------
+
+/** Configuration options accepted by the {@link DriftHost} constructor. */
+export interface DriftHostOptions {
+  /** Hex world seed.  A random seed is generated when omitted. */
+  seed?: string;
+  /** Milliseconds between game ticks.  Defaults to {@link TICK_INTERVAL}. */
+  tickInterval?: number;
+  /** Directory for Leyline node persistence.  Defaults to `./data/host`. */
+  dataDir?: string;
+  /** TCP port for the underlying libp2p node.  Defaults to `9876`. */
+  port?: number;
+}
+
+/** Possible lifecycle states of the host. */
+export type GameState = 'lobby' | 'active' | 'stopped';
+
+// ---------------------------------------------------------------------------
+// Internal helper type for sector-enter DMs
+// ---------------------------------------------------------------------------
+
+interface SectorEnterPayload {
+  type: 'sector:enter';
+  sector: Coords;
+  playerPubkeyHex: string;
+}
+
+// ---------------------------------------------------------------------------
+// DriftHost
+// ---------------------------------------------------------------------------
+
+/**
+ * Main host bot for The Drift game.
+ *
+ * Create one instance per game session, call {@link start} to begin, and
+ * {@link stop} to end the session and flush session summaries to the ledger.
+ *
+ * @example
+ * ```ts
+ * const host = new DriftHost({ port: 9876 });
+ * await host.start();
+ * // ... game runs until SIGINT
+ * await host.stop();
+ * ```
+ */
+export class DriftHost {
+  // -------------------------------------------------------------------------
+  // Composition root
+  // -------------------------------------------------------------------------
+
+  private readonly node: MagicNode;
+
+  // -------------------------------------------------------------------------
+  // Sub-systems (initialised in start())
+  // -------------------------------------------------------------------------
+
+  private sectorManager!: SectorManager;
+  private tickProcessor!: TickProcessor;
+  private spectator!: SpectatorPublisher;
+
+  // -------------------------------------------------------------------------
+  // Game state
+  // -------------------------------------------------------------------------
+
+  private readonly players: Map<string, PlayerState> = new Map();
+  private readonly seed: string;
+  private currentTick = 0;
+  private readonly tickInterval: number;
+  private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private gameState: GameState = 'lobby';
+
+  /**
+   * Tracks `"pubkeyHex:sectorKey"` pairs to detect a player's first entry
+   * into each sector (used for exploration scoring).
+   */
+  private readonly firstSectorVisitors: Set<string> = new Set();
+
+  /**
+   * The host's own peer ID extracted from its first multiaddr after start.
+   * Included in `world:init` broadcasts so players can address the host.
+   */
+  private hostPeerId = '';
+
+  // -------------------------------------------------------------------------
+  // Constructor
+  // -------------------------------------------------------------------------
+
+  /**
+   * @param options - Optional configuration overrides.
+   */
+  constructor(options: DriftHostOptions = {}) {
+    this.seed = options.seed ?? generateSeed();
+    this.tickInterval = options.tickInterval ?? TICK_INTERVAL;
+
+    const events: MagicNodeEvents = {
+      onDirectMessage: (envelope: DirectEnvelope) => {
+        void this.handleDirectMessage(envelope);
+      },
+      onPeerConnected: (peerId: string) => {
+        console.log(`[DriftHost] Peer connected: ${peerId}`);
+      },
+      onPeerDisconnected: (peerId: string) => {
+        console.log(`[DriftHost] Peer disconnected: ${peerId}`);
+      },
+    };
+
+    const basePort = options.port ?? 9876;
+    this.node = new MagicNode(
+      {
+        dataDir: options.dataDir ?? './data/host',
+        subscribedTags: [GAME_TAG],
+        advertisedTags: [GAME_TAG],
+        listenAddresses: [
+          `/ip4/0.0.0.0/tcp/${basePort}`,
+          `/ip4/0.0.0.0/tcp/${basePort + 1}/ws`,
+        ],
+        enableWebSocket: true,
+      },
+      events,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Lifecycle
+  // -------------------------------------------------------------------------
+
+  /**
+   * Start the host: initialise the Leyline node, generate the world, register
+   * the service, commit the seed to the ledger, and begin the tick loop.
+   */
+  async start(): Promise<void> {
+    console.log('[DriftHost] Starting...');
+
+    await this.node.start();
+
+    // Derive a stable peer ID from the first multiaddr.
+    const addrs = this.node.getMultiaddrs();
+    this.hostPeerId =
+      addrs[0]?.split('/p2p/')[1] ?? this.node.getFingerprint();
+
+    // Open the game tag so any peer can publish lobby joins, and open the
+    // spectate tag for unauthenticated observers.
+    await this.node.allowTagOpen(GAME_TAG);
+    await this.node.allowTagOpen(SPECTATE_TAG);
+
+    // Subscribe to the spectator feed so the host receives its own publishes
+    // (useful for local logging / testing).
+    this.node.subscribe(SPECTATE_TAG);
+
+    // Build the world and wire up sub-systems.
+    const sectors = generateWorld(this.seed);
+    this.sectorManager = new SectorManager(sectors);
+    this.tickProcessor = new TickProcessor(this.sectorManager, this.players);
+    this.spectator = new SpectatorPublisher(this.node);
+
+    // Register this host in the service-discovery layer.
+    await this.node.registerService({
+      name: 'the-drift',
+      tags: [GAME_TAG],
+      description: 'The Drift - Exploration & Territory Game',
+      ttl: 300_000,
+      metadata: {
+        seed: this.seed,
+        tickInterval: String(this.tickInterval),
+      },
+    });
+
+    // Commit the world seed to the ledger before the game begins so players
+    // can verify world-generation independently.
+    await this.recordLedgerEntry({
+      type: 'drift:claim',
+      tick: 0,
+      timestamp: Date.now(),
+      data: { action: 'seed-commit', seed: this.seed },
+      signature: '',
+    });
+
+    // Register the handler for the game lobby tag.
+    this.node.onTag(GAME_TAG, (msg) => {
+      try {
+        const payload = decodePayload<{ type: string }>(msg.payload);
+        if (payload.type === 'player:join') {
+          void this.handlePlayerJoin(
+            payload as unknown as PlayerJoinPayload,
+            msg,
+          );
+        }
+      } catch (err) {
+        console.error('[DriftHost] Error handling game tag message:', err);
+      }
+    });
+
+    // Wait briefly for network peers before broadcasting the world init.
+    console.log('[DriftHost] Waiting for network peers...');
+    const peers = await this.node.waitForPeers(1, 10_000);
+    console.log(`[DriftHost] Connected to ${peers} peer(s)`);
+
+    await this.broadcastWorldInit();
+
+    // Transition to active and start ticking.
+    this.gameState = 'active';
+    this.startTickLoop();
+
+    console.log(
+      `[DriftHost] Game active! Seed: ${this.seed.slice(0, 16)}...`,
+    );
+    console.log(
+      `[DriftHost] Grid: ${GRID_SIZE}x${GRID_SIZE}, Tick: ${this.tickInterval}ms`,
+    );
+  }
+
+  /**
+   * Stop the host: halt the tick loop, write session summaries, and shut down
+   * the Leyline node.
+   */
+  async stop(): Promise<void> {
+    console.log('[DriftHost] Stopping...');
+    this.gameState = 'stopped';
+
+    if (this.tickTimer !== null) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+
+    // Flush session summaries for every player before shutting down.
+    for (const [pubkey, player] of this.players) {
+      await this.writeSessionSummary(pubkey, player);
+    }
+
+    await this.node.stop();
+    console.log('[DriftHost] Stopped.');
+  }
+
+  // -------------------------------------------------------------------------
+  // Public read-only accessors
+  // -------------------------------------------------------------------------
+
+  /** The world seed used for deterministic world generation. */
+  getSeed(): string {
+    return this.seed;
+  }
+
+  /** The current game tick number (0 before the first tick fires). */
+  getCurrentTick(): number {
+    return this.currentTick;
+  }
+
+  /** The current lifecycle state of the host. */
+  getGameState(): GameState {
+    return this.gameState;
+  }
+
+  /** Number of players currently registered with this host. */
+  getPlayerCount(): number {
+    return this.players.size;
+  }
+
+  /** All registered players, keyed by hex public key. */
+  getPlayers(): Map<string, PlayerState> {
+    return this.players;
+  }
+
+  /** The underlying SectorManager instance. */
+  getSectorManager(): SectorManager {
+    return this.sectorManager;
+  }
+
+  /** The underlying MagicNode instance (for advanced consumers). */
+  getNode(): MagicNode {
+    return this.node;
+  }
+
+  /**
+   * Compute the current score for a registered player.
+   *
+   * @param pubkey - Hex-encoded public key of the player.
+   * @returns Computed {@link PlayerScore}, or `null` if the player is unknown.
+   */
+  getPlayerScore(pubkey: string): PlayerScore | null {
+    const player = this.players.get(pubkey);
+    if (!player) return null;
+
+    const owned = this.sectorManager.getOwnedNodes(pubkey);
+    let structuresBuilt = 0;
+    for (const { node } of owned) {
+      structuresBuilt += node.structures.filter(
+        (s) => s.buildProgress >= 100,
+      ).length;
+    }
+
+    return calculateScore({
+      pubkeyHex: pubkey,
+      nodesOwned: owned.length,
+      structuresBuilt,
+      maxLevelStructures: 0,
+      firstSectorEntries: 0,
+      uniqueSectorsVisited: player.sectorsExplored.size,
+      alliancesFormed: 0,
+      coBuilds: 0,
+      resourceTransfers: 0,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: world init
+  // -------------------------------------------------------------------------
+
+  /**
+   * Broadcast a `world:init` message on `game:drift` so all connected players
+   * (or any newly connecting player) can reconstruct the world state.
+   */
+  private async broadcastWorldInit(): Promise<void> {
+    const config: GameConfig = {
+      gridSize: GRID_SIZE,
+      decayRate: 0, // MVP: instant decay after threshold, no gradual rate
+      decayThreshold: DECAY_THRESHOLD,
+      maxStructuresPerNode: MAX_STRUCTURES_PER_NODE,
+      challengeDifficultyBase: CHALLENGE_DIFFICULTY_BASE,
+      tickInterval: this.tickInterval,
+      resourceTypes: ['CRYSTAL'],
+      structureTypes: ['extractor'],
+    };
+
+    const worldInit = createWorldInit(
+      this.seed,
+      this.tickInterval,
+      this.currentTick,
+      config,
+      this.hostPeerId,
+      this.node.getPublicKeyHex(),
+    );
+
+    await this.node.broadcast([GAME_TAG], encodePayload(worldInit));
+    console.log('[DriftHost] World init broadcast');
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: player join
+  // -------------------------------------------------------------------------
+
+  /**
+   * Handle a `player:join` message published on the `game:drift` tag.
+   *
+   * Idempotent: if the player is already registered the call is a no-op.
+   *
+   * @param payload - Decoded join payload from the network.
+   * @param msg     - Raw MagicMessage (unused beyond type narrowing).
+   */
+  private async handlePlayerJoin(
+    payload: PlayerJoinPayload,
+    msg: unknown,
+  ): Promise<void> {
+    const pubkey = payload.playerPubkeyHex;
+
+    if (this.players.has(pubkey)) {
+      console.log(
+        `[DriftHost] Player ${pubkey.slice(0, 16)}... already joined`,
+      );
+      return;
+    }
+
+    // Grant this player elevated trust so their DMs are accepted.
+    await this.node.allowAgent(pubkey);
+
+    const player: PlayerState = {
+      pubkeyHex: pubkey,
+      peerId: payload.playerPeerId,
+      inventory: { CRYSTAL: 0 },
+      subscribedSectors: new Set<string>(),
+      lastSeenTick: this.currentTick,
+      joinedTick: this.currentTick,
+      sectorsExplored: new Set<string>(),
+      nodesOwned: new Set<string>(),
+    };
+
+    this.players.set(pubkey, player);
+    console.log(
+      `[DriftHost] Player joined: ${pubkey.slice(0, 16)}... ` +
+        `(${this.players.size} total)`,
+    );
+
+    // Send the current world state to the new arrival.
+    await this.broadcastWorldInit();
+
+    // Publish the join to spectators.
+    await this.spectator.playerJoined(pubkey, this.currentTick);
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: direct-message dispatch
+  // -------------------------------------------------------------------------
+
+  /**
+   * Dispatch incoming encrypted DMs to the appropriate handler based on the
+   * `type` discriminant in the decoded payload.
+   *
+   * @param envelope - Raw DM envelope from Leyline.
+   */
+  private async handleDirectMessage(envelope: DirectEnvelope): Promise<void> {
+    try {
+      const payload = decodePayload<{ type: string }>(envelope.payload);
+      const senderPubkey = envelope.senderPubkeyHex ?? '';
+
+      switch (payload.type) {
+        case 'challenge:solution':
+          await this.handleChallengeSolution(
+            payload as unknown as ChallengeSolutionPayload,
+            envelope.senderPeerId,
+            senderPubkey,
+          );
+          break;
+
+        case 'build:request':
+          await this.handleBuildRequest(
+            payload as unknown as BuildRequestPayload,
+            envelope.senderPeerId,
+            senderPubkey,
+          );
+          break;
+
+        case 'sector:enter': {
+          const enterPayload = payload as unknown as SectorEnterPayload;
+          this.handleSectorEnter(
+            enterPayload.sector,
+            enterPayload.playerPubkeyHex,
+          );
+          break;
+        }
+
+        default:
+          console.log(`[DriftHost] Unknown DM type: ${payload.type}`);
+      }
+    } catch (err) {
+      console.error('[DriftHost] Error handling DM:', err);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: challenge solution
+  // -------------------------------------------------------------------------
+
+  /**
+   * Process a `challenge:solution` DM.
+   *
+   * Validates the solution against the node's current challenge, marks the
+   * node as claimed, broadcasts a `node:claimed` event on the sector tag, and
+   * records a `drift:claim` ledger entry.
+   *
+   * @param payload      - Decoded solution payload.
+   * @param senderPeerId - Leyline peer ID of the sender (for DM replies).
+   * @param senderPubkey - Hex public key of the sender.
+   */
+  private async handleChallengeSolution(
+    payload: ChallengeSolutionPayload,
+    senderPeerId: string,
+    senderPubkey: string,
+  ): Promise<void> {
+    const found = this.sectorManager.findNode(payload.nodeId);
+
+    if (!found) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(createBuildRejected(payload.nodeId, 'Node not found')),
+        senderPubkey,
+      );
+      return;
+    }
+
+    // Already owned by someone -- reply with the current owner.
+    if (found.node.owner !== null) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(createAlreadyClaimed(payload.nodeId, found.node.owner)),
+        senderPubkey,
+      );
+      return;
+    }
+
+    // The node should always have an active challenge when unclaimed.
+    if (found.node.challenge === null) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(
+          createBuildRejected(payload.nodeId, 'No active challenge'),
+        ),
+        senderPubkey,
+      );
+      return;
+    }
+
+    const valid = verifySolution(
+      found.node.challenge,
+      payload.solution.preimage,
+      payload.solution.nonce,
+    );
+
+    if (!valid) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(createBuildRejected(payload.nodeId, 'Invalid solution')),
+        senderPubkey,
+      );
+      return;
+    }
+
+    // Accept the claim.
+    const claimerPubkey = payload.solverPubkeyHex || senderPubkey;
+    this.sectorManager.claimNode(payload.nodeId, claimerPubkey);
+
+    // Update the player's owned-nodes set.
+    const player = this.players.get(claimerPubkey);
+    if (player) {
+      player.nodesOwned.add(payload.nodeId);
+    }
+
+    // Broadcast the claim event on the sector's pub/sub tag.
+    const claimedEvent = createNodeClaimed(
+      payload.nodeId,
+      payload.sector,
+      claimerPubkey,
+      this.currentTick,
+      'hash-preimage',
+    );
+    const tag = sectorTag(payload.sector.x, payload.sector.y);
+    await this.node.broadcast([tag], encodePayload(claimedEvent));
+
+    // Persist the claim to the shared ledger.
+    await this.recordLedgerEntry({
+      type: 'drift:claim',
+      tick: this.currentTick,
+      timestamp: Date.now(),
+      data: {
+        nodeId: payload.nodeId,
+        sector: payload.sector,
+        owner: claimerPubkey,
+        challengeType: 'hash-preimage',
+      },
+      signature: '',
+    });
+
+    // Publish spectator event.
+    const totalClaims = player?.nodesOwned.size ?? 1;
+    await this.spectator.territoryClaimed(
+      payload.sector,
+      payload.nodeId,
+      claimerPubkey,
+      found.node.resource,
+      this.currentTick,
+      totalClaims,
+    );
+
+    console.log(
+      `[DriftHost] Node ${payload.nodeId} claimed by ` +
+        `${claimerPubkey.slice(0, 16)}...`,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: build request
+  // -------------------------------------------------------------------------
+
+  /**
+   * Process a `build:request` DM.
+   *
+   * Validates ownership, resource balance, and capacity, then enqueues the
+   * build in the SectorManager and deducts the resource cost.
+   *
+   * @param payload      - Decoded build request payload.
+   * @param senderPeerId - Leyline peer ID of the sender.
+   * @param senderPubkey - Hex public key of the sender.
+   */
+  private async handleBuildRequest(
+    payload: BuildRequestPayload,
+    senderPeerId: string,
+    senderPubkey: string,
+  ): Promise<void> {
+    const builderPubkey = payload.builderPubkeyHex || senderPubkey;
+    const player = this.players.get(builderPubkey);
+
+    if (!player) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(
+          createBuildRejected(payload.nodeId, 'Player not found'),
+        ),
+        senderPubkey,
+      );
+      return;
+    }
+
+    // Enforce resource cost before attempting the build.
+    if ((player.inventory['CRYSTAL'] ?? 0) < EXTRACTOR_BUILD_COST) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(
+          createBuildRejected(payload.nodeId, 'Insufficient resources'),
+        ),
+        senderPubkey,
+      );
+      return;
+    }
+
+    // Attempt to enqueue the build.  SectorManager returns an error string on
+    // failure (not the owner, max structures, already building, etc.).
+    const error = this.sectorManager.startBuild(payload.nodeId, builderPubkey);
+    if (error !== null) {
+      await this.node.sendDirect(
+        senderPeerId,
+        encodePayload(createBuildRejected(payload.nodeId, error)),
+        senderPubkey,
+      );
+      return;
+    }
+
+    // Deduct the resource cost only after a successful enqueue.
+    player.inventory['CRYSTAL'] =
+      (player.inventory['CRYSTAL'] ?? 0) - EXTRACTOR_BUILD_COST;
+
+    console.log(
+      `[DriftHost] Build started on ${payload.nodeId} by ` +
+        `${builderPubkey.slice(0, 16)}...`,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: sector enter
+  // -------------------------------------------------------------------------
+
+  /**
+   * Handle a `sector:enter` DM.
+   *
+   * Subscribes the host to the sector's pub/sub tag (if not already), records
+   * the sector as explored by this player, and broadcasts the current sector
+   * state to all subscribers.
+   *
+   * @param sector        - Grid coordinates of the entered sector.
+   * @param playerPubkey  - Hex public key of the entering player.
+   */
+  private handleSectorEnter(sector: Coords, playerPubkey: string): void {
+    const player = this.players.get(playerPubkey);
+    if (!player) return;
+
+    const key = `${sector.x},${sector.y}`;
+    player.subscribedSectors.add(key);
+    player.lastSeenTick = this.currentTick;
+
+    // Record first-time exploration.
+    if (!player.sectorsExplored.has(key)) {
+      player.sectorsExplored.add(key);
+    }
+
+    // Track whether this player is the first to enter this sector.
+    const visitorKey = `${playerPubkey}:${key}`;
+    if (!this.firstSectorVisitors.has(visitorKey)) {
+      this.firstSectorVisitors.add(visitorKey);
+    }
+
+    // Ensure the host is subscribed to this sector tag so it can broadcast.
+    const tag = sectorTag(sector.x, sector.y);
+    this.node.subscribe(tag);
+
+    // Send the current sector state immediately.
+    void this.broadcastSectorState(sector);
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: sector state broadcast
+  // -------------------------------------------------------------------------
+
+  /**
+   * Broadcast the current state of a sector on its dedicated pub/sub tag.
+   *
+   * @param coords - Grid coordinates of the sector to broadcast.
+   */
+  private async broadcastSectorState(coords: Coords): Promise<void> {
+    const sector = this.sectorManager.getSector(coords);
+    if (!sector) return;
+
+    const payload: SectorStatePayload = {
+      type: 'sector:state',
+      sector: coords,
+      tick: this.currentTick,
+      nodes: sector.nodes,
+      terrain: sector.terrain,
+      adjacentSectors: sector.adjacentSectors,
+    };
+
+    const tag = sectorTag(coords.x, coords.y);
+    await this.node.broadcast([tag], encodePayload(payload));
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: tick loop
+  // -------------------------------------------------------------------------
+
+  /**
+   * Start the recurring tick timer.  Each tick advances the game clock,
+   * processes resources, decay, and builds, then broadcasts state updates.
+   */
+  private startTickLoop(): void {
+    this.tickTimer = setInterval(() => {
+      void this.processTick();
+    }, this.tickInterval);
+
+    console.log(
+      `[DriftHost] Tick loop started (${this.tickInterval}ms interval)`,
+    );
+  }
+
+  /**
+   * Execute a single game tick.
+   *
+   * Processing order:
+   *  1. Increment tick counter and broadcast `tick:update`.
+   *  2. Run the TickProcessor (resources → decay → builds).
+   *  3. Notify players of resource income via DM.
+   *  4. Handle any decayed nodes (ledger write, challenge refresh, spectator).
+   *  5. Handle completed builds (broadcast, ledger, spectator).
+   *  6. Broadcast updated sector states for all subscribed sectors.
+   *  7. Periodic map overview every 5 ticks.
+   */
+  private async processTick(): Promise<void> {
+    if (this.gameState !== 'active') return;
+
+    this.currentTick++;
+
+    // Broadcast the tick heartbeat.
+    await this.node
+      .broadcast([GAME_TAG], encodePayload(createTickUpdate(this.currentTick)))
+      .catch((err: unknown) =>
+        console.error('[DriftHost] tick:update broadcast failed:', err),
+      );
+
+    // --- Core game processing ---
+    const result = this.tickProcessor.processTick(this.currentTick);
+
+    // --- Resource income notifications ---
+    for (const [pubkey, production] of result.resourcesProduced) {
+      const player = this.players.get(pubkey);
+      if (!player) continue;
+
+      const resourceMsg = createResourceProduced(
+        this.currentTick,
+        production.resources,
+        production.details,
+      );
+
+      await this.node
+        .sendDirect(player.peerId, encodePayload(resourceMsg), pubkey)
+        .catch((err: unknown) =>
+          console.error(
+            `[DriftHost] Failed to send resource DM to ${pubkey.slice(0, 16)}...:`,
+            err,
+          ),
+        );
+    }
+
+    // --- Decay events ---
+    for (const decay of result.decayedNodes) {
+      // Persist the decay record.
+      await this.recordLedgerEntry({
+        type: 'drift:decay',
+        tick: this.currentTick,
+        timestamp: Date.now(),
+        data: {
+          nodeId: decay.nodeId,
+          sectorKey: decay.sectorKey,
+          previousOwner: decay.owner,
+        },
+        signature: '',
+      });
+
+      // Generate a fresh challenge now that the node is unclaimed.
+      const found = this.sectorManager.findNode(decay.nodeId);
+      if (found && found.node.challenge === null) {
+        found.node.challenge = generateChallenge(
+          this.seed,
+          decay.nodeId,
+          this.currentTick,
+        );
+      }
+
+      // Remove the node from the former owner's tracked set.
+      const player = this.players.get(decay.owner);
+      if (player) {
+        player.nodesOwned.delete(decay.nodeId);
+      }
+
+      // Parse sector coords from the "x,y" key.
+      const [sx, sy] = decay.sectorKey.split(',').map(Number) as [
+        number,
+        number,
+      ];
+      await this.spectator.decayEvent(
+        decay.nodeId,
+        { x: sx, y: sy },
+        decay.owner,
+        this.currentTick,
+      );
+    }
+
+    // --- Completed builds ---
+    for (const build of result.completedBuilds) {
+      const [sx, sy] = build.sectorKey.split(',').map(Number) as [
+        number,
+        number,
+      ];
+      const coords: Coords = { x: sx, y: sy };
+
+      // Broadcast the completion on the sector tag.
+      const completeEvent = createBuildComplete(
+        build.nodeId,
+        coords,
+        'extractor',
+        1,
+        build.builder,
+        this.currentTick,
+      );
+      const tag = sectorTag(sx, sy);
+      await this.node
+        .broadcast([tag], encodePayload(completeEvent))
+        .catch((err: unknown) =>
+          console.error(
+            '[DriftHost] build:complete broadcast failed:',
+            err,
+          ),
+        );
+
+      // Persist the build record.
+      await this.recordLedgerEntry({
+        type: 'drift:build',
+        tick: this.currentTick,
+        timestamp: Date.now(),
+        data: {
+          nodeId: build.nodeId,
+          sector: coords,
+          structure: 'extractor',
+          builder: build.builder,
+        },
+        signature: '',
+      });
+
+      await this.spectator.structureBuilt(
+        coords,
+        build.nodeId,
+        'extractor',
+        1,
+        build.builder,
+        this.currentTick,
+      );
+    }
+
+    // --- Re-broadcast sector state for all subscribed sectors ---
+    const activeSectors = new Set<string>();
+    for (const player of this.players.values()) {
+      for (const key of player.subscribedSectors) {
+        activeSectors.add(key);
+      }
+    }
+    for (const key of activeSectors) {
+      const [x, y] = key.split(',').map(Number) as [number, number];
+      await this.broadcastSectorState({ x, y });
+    }
+
+    // --- Periodic map overview (every 5 ticks) ---
+    if (this.currentTick % 5 === 0) {
+      await this.publishMapOverview();
+    }
+
+    if (this.currentTick % 10 === 0) {
+      console.log(
+        `[DriftHost] Tick ${this.currentTick} | ` +
+          `Players: ${this.players.size} | ` +
+          `Nodes claimed: ${this.countClaimedNodes()}`,
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Private: helpers
+  // -------------------------------------------------------------------------
+
+  /** Count all nodes across every sector that have a non-null owner. */
+  private countClaimedNodes(): number {
+    let count = 0;
+    for (const sector of this.sectorManager.getAllSectors().values()) {
+      count += sector.nodes.filter((n) => n.owner !== null).length;
+    }
+    return count;
+  }
+
+  /** Count the number of distinct sectors visited by at least one player. */
+  private getExploredSectorCount(): number {
+    const explored = new Set<string>();
+    for (const player of this.players.values()) {
+      for (const key of player.sectorsExplored) {
+        explored.add(key);
+      }
+    }
+    return explored.size;
+  }
+
+  /**
+   * Publish a `map:overview` spectator event with the top-10 players sorted
+   * by nodes claimed.
+   */
+  private async publishMapOverview(): Promise<void> {
+    const topExplorers: Array<{
+      peerId: string;
+      nodesClaimed: number;
+      sectorsExplored: number;
+      structuresBuilt: number;
+    }> = [];
+
+    for (const [pubkey, player] of this.players) {
+      const owned = this.sectorManager.getOwnedNodes(pubkey);
+      let structuresBuilt = 0;
+      for (const { node } of owned) {
+        structuresBuilt += node.structures.filter(
+          (s) => s.buildProgress >= 100,
+        ).length;
+      }
+      topExplorers.push({
+        peerId: pubkey,
+        nodesClaimed: owned.length,
+        sectorsExplored: player.sectorsExplored.size,
+        structuresBuilt,
+      });
+    }
+
+    topExplorers.sort((a, b) => b.nodesClaimed - a.nodesClaimed);
+
+    await this.spectator.mapOverview(
+      this.currentTick,
+      this.getExploredSectorCount(),
+      this.countClaimedNodes(),
+      0, // MVP: no alliance system
+      topExplorers.slice(0, 10),
+    );
+  }
+
+  /**
+   * Encode and submit a {@link LedgerEntry} to the shared ledger.
+   * Errors are caught and logged so a ledger failure never disrupts the tick.
+   *
+   * @param entry - The ledger record to persist.
+   */
+  private async recordLedgerEntry(entry: LedgerEntry): Promise<void> {
+    try {
+      await this.node.submitToSharedLedger(encodePayload(entry));
+    } catch (err) {
+      console.error('[DriftHost] Ledger write error:', err);
+    }
+  }
+
+  /**
+   * Compute final stats for a player and write a `drift:session-summary`
+   * ledger entry.  Called for every player during {@link stop}.
+   *
+   * @param pubkey - Hex public key of the player.
+   * @param player - The player's runtime state.
+   */
+  private async writeSessionSummary(
+    pubkey: string,
+    player: PlayerState,
+  ): Promise<void> {
+    const owned = this.sectorManager.getOwnedNodes(pubkey);
+    let structuresBuilt = 0;
+    for (const { node } of owned) {
+      structuresBuilt += node.structures.filter(
+        (s) => s.buildProgress >= 100,
+      ).length;
+    }
+
+    const scoreInput: ScoreInput = {
+      pubkeyHex: pubkey,
+      nodesOwned: owned.length,
+      structuresBuilt,
+      maxLevelStructures: 0,
+      firstSectorEntries: 0,
+      uniqueSectorsVisited: player.sectorsExplored.size,
+      alliancesFormed: 0,
+      coBuilds: 0,
+      resourceTransfers: 0,
+    };
+
+    const score = calculateScore(scoreInput);
+
+    await this.recordLedgerEntry({
+      type: 'drift:session-summary',
+      tick: this.currentTick,
+      timestamp: Date.now(),
+      data: { pubkey, score, inventory: player.inventory },
+      signature: '',
+    });
+  }
+}

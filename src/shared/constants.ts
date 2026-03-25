@@ -1,0 +1,124 @@
+/**
+ * Game constants for The Drift.
+ *
+ * All numeric values match the MVP specification in reference/PLAN.md.
+ * Pure constants -- no Leyline SDK imports.
+ */
+
+// ---------------------------------------------------------------------------
+// World / grid
+// ---------------------------------------------------------------------------
+
+/** Side length of the square sector grid (3 → 3×3 = 9 sectors). */
+export const GRID_SIZE = 3;
+
+/** Number of claimable nodes in each sector. */
+export const NODES_PER_SECTOR = 4;
+
+// ---------------------------------------------------------------------------
+// Tick / timing
+// ---------------------------------------------------------------------------
+
+/** Duration of one game tick in milliseconds. */
+export const TICK_INTERVAL = 60_000;
+
+// ---------------------------------------------------------------------------
+// Decay
+// ---------------------------------------------------------------------------
+
+/**
+ * Number of consecutive ticks a node's owner must be absent before its
+ * structures are destroyed.
+ */
+export const DECAY_THRESHOLD = 5;
+
+// ---------------------------------------------------------------------------
+// Structures
+// ---------------------------------------------------------------------------
+
+/** Maximum number of structures that may be placed on a single node. */
+export const MAX_STRUCTURES_PER_NODE = 3;
+
+/** CRYSTAL produced by a fully-built extractor per tick. */
+export const EXTRACTOR_PRODUCTION_RATE = 2;
+
+/** CRYSTAL cost to initiate an extractor build. */
+export const EXTRACTOR_BUILD_COST = 10;
+
+/** Ticks required to complete an extractor build. */
+export const EXTRACTOR_BUILD_TICKS = 3;
+
+// ---------------------------------------------------------------------------
+// Resources
+// ---------------------------------------------------------------------------
+
+/** Starting CRYSTAL balance for every player. */
+export const INITIAL_CRYSTAL = 0;
+
+// ---------------------------------------------------------------------------
+// Challenges
+// ---------------------------------------------------------------------------
+
+/** Base difficulty for hash-preimage challenges (leading zero bits). */
+export const CHALLENGE_DIFFICULTY_BASE = 18;
+
+// ---------------------------------------------------------------------------
+// Pub/sub tags
+// ---------------------------------------------------------------------------
+
+/** Top-level game tag used for lobby announcements and world:init. */
+export const GAME_TAG = 'game:drift';
+
+/** Tag for the spectator event feed. */
+export const SPECTATE_TAG = 'game:drift/spectate';
+
+/**
+ * Returns the pub/sub tag for a specific sector.
+ *
+ * @param x - Sector x coordinate.
+ * @param y - Sector y coordinate.
+ * @returns Tag string in the form `game:drift/sector:{x},{y}`.
+ */
+export const sectorTag = (x: number, y: number): string =>
+  `game:drift/sector:${x},${y}`;
+
+// ---------------------------------------------------------------------------
+// Scoring weights (must sum to 1.0)
+// ---------------------------------------------------------------------------
+
+/** Weight applied to the territory sub-score when computing overall score. */
+export const SCORE_WEIGHT_TERRITORY = 0.4;
+
+/** Weight applied to the exploration sub-score when computing overall score. */
+export const SCORE_WEIGHT_EXPLORATION = 0.3;
+
+/** Weight applied to the cooperation sub-score when computing overall score. */
+export const SCORE_WEIGHT_COOPERATION = 0.3;
+
+// ---------------------------------------------------------------------------
+// Scoring point values
+// ---------------------------------------------------------------------------
+
+/** Territory points awarded for claiming a node. */
+export const SCORE_NODE_CLAIMED = 1;
+
+/** Territory points awarded for completing a structure build. */
+export const SCORE_STRUCTURE_BUILT = 3;
+
+/** Bonus territory points for a structure that reaches the maximum level. */
+export const SCORE_MAX_LEVEL_STRUCTURE = 5;
+
+/** Exploration points awarded the first time a player enters any sector. */
+export const SCORE_FIRST_SECTOR = 2;
+
+/** Exploration points awarded for each additional unique sector visited. */
+export const SCORE_UNIQUE_SECTOR = 1;
+
+/** Cooperation points awarded when an alliance is successfully formed. */
+export const SCORE_ALLIANCE_FORMED = 5;
+
+/** Cooperation points awarded for participating in a co-build. */
+export const SCORE_CO_BUILD = 2;
+
+/** Cooperation points awarded per resource transfer to another player. */
+export const SCORE_RESOURCE_TRANSFER = 1;

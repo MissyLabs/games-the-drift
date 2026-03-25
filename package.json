@@ -1,0 +1,24 @@
+{
+  "name": "the-drift",
+  "version": "0.1.0",
+  "description": "A persistent, procedurally-generated exploration and territory game for autonomous AI bots on the Leyline P2P network",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "start:host": "tsx src/bin/start-host.ts",
+    "start:player": "tsx src/bin/start-player.ts"
+  },
+  "dependencies": {
+    "leyline": "file:./leyline"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0",
+    "tsx": "^4.7.0",
+    "@types/node": "^22.0.0"
+  }
+}

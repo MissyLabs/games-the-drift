@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.embedded_prompt.txt
+build_log.txt
+data/
+*.log

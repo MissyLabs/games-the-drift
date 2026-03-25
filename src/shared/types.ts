@@ -1,0 +1,353 @@
+/**
+ * Shared TypeScript interfaces and types for The Drift game.
+ *
+ * Pure game types -- no Leyline SDK imports.
+ */
+
+// ---------------------------------------------------------------------------
+// Primitive / enum types
+// ---------------------------------------------------------------------------
+
+/** The only resource type in the MVP. */
+export type ResourceType = 'CRYSTAL';
+
+/** The only buildable structure in the MVP. */
+export type StructureType = 'extractor';
+
+/** Proof-of-work challenge variant. */
+export type ChallengeType = 'hash-preimage';
+
+/** Terrain varieties a sector can have. */
+export type TerrainType = 'plains' | 'volcanic' | 'crystalline' | 'barren';
+
+// ---------------------------------------------------------------------------
+// Spatial
+// ---------------------------------------------------------------------------
+
+/** Integer grid coordinate identifying a sector. */
+export interface Coords {
+  x: number;
+  y: number;
+}
+
+// ---------------------------------------------------------------------------
+// World objects
+// ---------------------------------------------------------------------------
+
+/**
+ * An active proof-of-work challenge that must be solved to claim a node.
+ * A `null` challenge on a NodeState means the node is already claimed.
+ */
+export interface Challenge {
+  type: ChallengeType;
+  /** Number of required leading zero bits in the solution hash. */
+  difficulty: number;
+  /** Hex-encoded target hash ceiling. */
+  target: string;
+  /** Challenge-specific seed used to construct the hash input. */
+  seed: string;
+}
+
+/**
+ * A structure placed on a node by a player.
+ * `buildProgress === 100` means the structure is fully operational.
+ */
+export interface Structure {
+  type: StructureType;
+  level: number;
+  /** Hit-points expressed as 0–100. */
+  health: number;
+  /** Construction progress expressed as 0–100; 100 means complete. */
+  buildProgress: number;
+}
+
+/**
+ * State of a single claimable node within a sector.
+ * Node IDs follow the format `n-{x}.{y}.{index}`.
+ */
+export interface NodeState {
+  /** Format: `n-{x}.{y}.{index}` */
+  nodeId: string;
+  /** Hex-encoded public key of the current owner, or `null` if unclaimed. */
+  owner: string | null;
+  resource: ResourceType;
+  productionRate: number;
+  structures: Structure[];
+  /** `null` when the node is already claimed. */
+  challenge: Challenge | null;
+}
+
+/** Full state of a sector including its nodes and adjacency list. */
+export interface SectorState {
+  coords: Coords;
+  nodes: NodeState[];
+  terrain: TerrainType;
+  /** Coords of neighbouring sectors (up to 4 cardinal neighbours). */
+  adjacentSectors: Coords[];
+}
+
+// ---------------------------------------------------------------------------
+// Player state
+// ---------------------------------------------------------------------------
+
+/** Resource balances keyed by ResourceType string. */
+export interface ResourceInventory {
+  [resource: string]: number;
+}
+
+/** Full player state as tracked by the host. */
+export interface PlayerState {
+  /** Hex-encoded Ed25519 public key. */
+  pubkeyHex: string;
+  peerId: string;
+  inventory: ResourceInventory;
+  /** Sector keys in `"x,y"` format that the player is currently subscribed to. */
+  subscribedSectors: Set<string>;
+  lastSeenTick: number;
+  joinedTick: number;
+  /** Sector keys the player has visited at least once. */
+  sectorsExplored: Set<string>;
+  /** Node IDs the player currently owns. */
+  nodesOwned: Set<string>;
+}
+
+// ---------------------------------------------------------------------------
+// Build queue
+// ---------------------------------------------------------------------------
+
+/** A pending build job held in the host's in-memory queue. */
+export interface BuildQueueEntry {
+  nodeId: string;
+  sectorKey: string;
+  structureType: StructureType;
+  builderPubkey: string;
+  ticksRemaining: number;
+  resourceCost: ResourceInventory;
+}
+
+// ---------------------------------------------------------------------------
+// Game configuration
+// ---------------------------------------------------------------------------
+
+/**
+ * Configuration broadcast inside `world:init` so players can validate
+ * world-generation and scoring parameters without trusting the host blindly.
+ */
+export interface GameConfig {
+  gridSize: number;
+  decayRate: number;
+  decayThreshold: number;
+  maxStructuresPerNode: number;
+  challengeDifficultyBase: number;
+  tickInterval: number;
+  resourceTypes: ResourceType[];
+  structureTypes: StructureType[];
+}
+
+// ---------------------------------------------------------------------------
+// Message type union
+// ---------------------------------------------------------------------------
+
+/** Discriminated-union discriminant for all Drift protocol messages. */
+export type DriftMessageType =
+  | 'world:init'
+  | 'sector:state'
+  | 'node:claimed'
+  | 'build:complete'
+  | 'build:rejected'
+  | 'player:join'
+  | 'player:leave'
+  | 'challenge:solution'
+  | 'challenge:already-claimed'
+  | 'build:request'
+  | 'alliance:propose'
+  | 'alliance:accept'
+  | 'resource:transfer'
+  | 'resource:produced'
+  | 'tick:update';
+
+// ---------------------------------------------------------------------------
+// Message payload interfaces (discriminated union members)
+// ---------------------------------------------------------------------------
+
+/** Broadcast by the host on game start (tag: `game:drift`). */
+export interface WorldInitPayload {
+  type: 'world:init';
+  seed: string;
+  tickInterval: number;
+  currentTick: number;
+  config: GameConfig;
+  hostPeerId: string;
+  hostPubkeyHex: string;
+}
+
+/** Broadcast on the sector-specific tag whenever sector state changes. */
+export interface SectorStatePayload {
+  type: 'sector:state';
+  sector: Coords;
+  tick: number;
+  nodes: NodeState[];
+  terrain: TerrainType;
+  adjacentSectors: Coords[];
+}
+
+/** Sent by a player to the host to announce they are joining. */
+export interface PlayerJoinPayload {
+  type: 'player:join';
+  playerPeerId: string;
+  playerPubkeyHex: string;
+  timestamp: number;
+  /** Ed25519 signature over canonical JSON of the other fields. */
+  signature: string;
+}
+
+/** Sent by a player to the host to announce they are leaving. */
+export interface PlayerLeavePayload {
+  type: 'player:leave';
+  playerPubkeyHex: string;
+  timestamp: number;
+  /** Ed25519 signature over canonical JSON of the other fields. */
+  signature: string;
+}
+
+/**
+ * Sent via encrypted DM from player to host to submit a challenge solution.
+ * Encrypted to prevent front-running by observers.
+ */
+export interface ChallengeSolutionPayload {
+  type: 'challenge:solution';
+  nodeId: string;
+  sector: Coords;
+  solution: {
+    /** Hex-encoded preimage bytes. */
+    preimage: string;
+    nonce: number;
+  };
+  solverPubkeyHex: string;
+  timestamp: number;
+  /** Ed25519 signature over canonical JSON of the other fields. */
+  signature: string;
+}
+
+/** Broadcast by the host when a node is successfully claimed. */
+export interface NodeClaimedPayload {
+  type: 'node:claimed';
+  nodeId: string;
+  sector: Coords;
+  /** Hex-encoded public key of the new owner. */
+  owner: string;
+  tick: number;
+  challengeType: ChallengeType;
+}
+
+/** Sent via encrypted DM from player to host to request a structure build. */
+export interface BuildRequestPayload {
+  type: 'build:request';
+  nodeId: string;
+  sector: Coords;
+  structure: StructureType;
+  builderPubkeyHex: string;
+  timestamp: number;
+  /** Ed25519 signature over canonical JSON of the other fields. */
+  signature: string;
+}
+
+/** Broadcast by the host when a build job finishes. */
+export interface BuildCompletePayload {
+  type: 'build:complete';
+  nodeId: string;
+  sector: Coords;
+  structure: StructureType;
+  level: number;
+  /** Hex-encoded public key of the player who initiated the build. */
+  builtBy: string;
+  tick: number;
+}
+
+/** Sent via encrypted DM from host to player when a build request is invalid. */
+export interface BuildRejectedPayload {
+  type: 'build:rejected';
+  nodeId: string;
+  reason: string;
+}
+
+/**
+ * Sent via encrypted DM from host to player when they submit a solution
+ * for a node that has already been claimed.
+ */
+export interface ChallengeAlreadyClaimedPayload {
+  type: 'challenge:already-claimed';
+  nodeId: string;
+  /** Hex-encoded public key of the current owner. */
+  owner: string;
+}
+
+/** Sent via encrypted DM from host to player reporting per-tick resource income. */
+export interface ResourceProducedPayload {
+  type: 'resource:produced';
+  tick: number;
+  resources: ResourceInventory;
+  details: Array<{ nodeId: string; resource: ResourceType; amount: number }>;
+}
+
+/** Broadcast on `game:drift` at the start of every tick. */
+export interface TickUpdatePayload {
+  type: 'tick:update';
+  tick: number;
+  timestamp: number;
+}
+
+// ---------------------------------------------------------------------------
+// Spectator feed
+// ---------------------------------------------------------------------------
+
+/**
+ * Generic spectator event published on `game:drift/spectate`.
+ * Concrete event shapes extend this with additional typed fields.
+ */
+export interface SpectatorEvent {
+  event: string;
+  tick: number;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Shared ledger entries
+// ---------------------------------------------------------------------------
+
+/** Discriminant values for ledger entries written by The Drift. */
+export type LedgerEntryType =
+  | 'drift:claim'
+  | 'drift:build'
+  | 'drift:alliance'
+  | 'drift:transfer'
+  | 'drift:decay'
+  | 'drift:session-summary';
+
+/** A single signed record written to the SharedLedger. */
+export interface LedgerEntry {
+  type: LedgerEntryType;
+  tick: number;
+  timestamp: number;
+  data: Record<string, unknown>;
+  /** Ed25519 signature over canonical JSON of the other fields. */
+  signature: string;
+}
+
+// ---------------------------------------------------------------------------
+// Scoring
+// ---------------------------------------------------------------------------
+
+/** Computed scores for a single player at the end of (or during) a session. */
+export interface PlayerScore {
+  /** Hex-encoded public key identifying the player. */
+  pubkeyHex: string;
+  /** Territory sub-score (nodes owned, structures built). */
+  territory: number;
+  /** Exploration sub-score (unique sectors visited). */
+  exploration: number;
+  /** Cooperation sub-score (alliances, co-builds, transfers). */
+  cooperation: number;
+  /** Weighted overall score. */
+  overall: number;
+}

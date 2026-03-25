@@ -1,0 +1,200 @@
+/**
+ * Procedural world generation for The Drift.
+ *
+ * All generation is deterministic given the same seed, so any peer can
+ * independently reproduce and verify the world without trusting the host.
+ * SHA-256 is used as the sole mixing primitive so that verification
+ * requires only standard cryptographic primitives.
+ */
+
+import { createHash } from 'node:crypto';
+import type { SectorState, NodeState, Coords, TerrainType, Challenge } from '../shared/types.js';
+import { GRID_SIZE, NODES_PER_SECTOR, CHALLENGE_DIFFICULTY_BASE } from '../shared/constants.js';
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Produce a deterministic hex digest by hashing the concatenation of a seed
+ * string and one or more additional domain-separation parts.
+ *
+ * @param seed  - Game world seed.
+ * @param parts - Domain labels and variable identifiers to mix in.
+ * @returns 64-character lowercase hex string.
+ */
+function hashHex(seed: string, ...parts: string[]): string {
+  return createHash('sha256').update(seed + ':' + parts.join(':')).digest('hex');
+}
+
+/**
+ * Extract an unsigned integer from a slice of a hex string.
+ *
+ * @param hex    - Source hex string (e.g. SHA-256 digest).
+ * @param offset - Starting character index within the string.
+ * @param length - Number of hex characters to consume (max 8 for safe JS int).
+ * @returns Parsed integer value.
+ */
+function hexToNumber(hex: string, offset: number, length: number): number {
+  return parseInt(hex.slice(offset, offset + length), 16);
+}
+
+// ---------------------------------------------------------------------------
+// Terrain
+// ---------------------------------------------------------------------------
+
+/**
+ * Deterministically assign terrain to a sector from the world seed and its
+ * coordinates.  Distribution across the four types is roughly uniform.
+ *
+ * @param seed   - World seed.
+ * @param coords - Sector grid coordinates.
+ * @returns One of the four {@link TerrainType} values.
+ */
+function generateTerrain(seed: string, coords: Coords): TerrainType {
+  const hash = hashHex(seed, 'terrain', `${coords.x},${coords.y}`);
+  const terrains: TerrainType[] = ['plains', 'volcanic', 'crystalline', 'barren'];
+  return terrains[hexToNumber(hash, 0, 2) % terrains.length];
+}
+
+// ---------------------------------------------------------------------------
+// Challenges
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate a deterministic proof-of-work challenge for a node at a specific
+ * game tick.
+ *
+ * The challenge seed is derived from the world seed, the node ID, and the
+ * tick number so that:
+ * - Different nodes have different challenges even at the same tick.
+ * - The same node gets a fresh challenge each time it is reclaimed (tick
+ *   advances after every successful claim).
+ * - Any verifier can reproduce the expected challenge without contacting the
+ *   host.
+ *
+ * @param seed   - World seed committed to the ledger at game start.
+ * @param nodeId - Canonical node identifier (`n-{x}.{y}.{index}`).
+ * @param tick   - Current game tick at the time the challenge is issued.
+ * @returns A {@link Challenge} ready to be embedded in {@link NodeState}.
+ */
+export function generateChallenge(seed: string, nodeId: string, tick: number): Challenge {
+  const challengeSeed = hashHex(seed, 'challenge', nodeId, `${tick}`);
+  const target = hashHex(challengeSeed, 'target');
+  return {
+    type: 'hash-preimage',
+    difficulty: CHALLENGE_DIFFICULTY_BASE,
+    target,
+    seed: challengeSeed,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Nodes
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate all nodes for a single sector.
+ *
+ * Production rates range from 1 to 3 CRYSTAL per tick and are derived
+ * deterministically from the world seed and node identifier.
+ *
+ * @param seed   - World seed.
+ * @param coords - Sector grid coordinates.
+ * @returns Array of {@link NodeState} objects, length equal to {@link NODES_PER_SECTOR}.
+ */
+function generateNodes(seed: string, coords: Coords): NodeState[] {
+  const nodes: NodeState[] = [];
+  for (let i = 0; i < NODES_PER_SECTOR; i++) {
+    const nodeId = `n-${coords.x}.${coords.y}.${i}`;
+    const nodeHash = hashHex(seed, 'node', nodeId);
+    const productionRate = 1 + (hexToNumber(nodeHash, 0, 2) % 3); // 1–3
+
+    nodes.push({
+      nodeId,
+      owner: null,
+      resource: 'CRYSTAL',
+      productionRate,
+      structures: [],
+      challenge: generateChallenge(seed, nodeId, 0), // initial challenge at tick 0
+    });
+  }
+  return nodes;
+}
+
+// ---------------------------------------------------------------------------
+// Adjacency
+// ---------------------------------------------------------------------------
+
+/**
+ * Return the coordinates of all cardinal neighbours of a sector that fall
+ * within the bounds of the finite grid.
+ *
+ * @param coords - The sector whose neighbours are needed.
+ * @returns Array of up to four adjacent {@link Coords}.
+ */
+function getAdjacentSectors(coords: Coords): Coords[] {
+  const adjacent: Coords[] = [];
+  const half = Math.floor(GRID_SIZE / 2);
+  const directions: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  for (const [dx, dy] of directions) {
+    const nx = coords.x + dx;
+    const ny = coords.y + dy;
+    if (nx >= -half && nx <= half && ny >= -half && ny <= half) {
+      adjacent.push({ x: nx, y: ny });
+    }
+  }
+  return adjacent;
+}
+
+// ---------------------------------------------------------------------------
+// World
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate the complete world from a seed.
+ *
+ * Iterates every cell of the `GRID_SIZE × GRID_SIZE` grid centred on the
+ * origin and produces a fully-populated {@link SectorState} for each one.
+ * The resulting map uses `"x,y"` string keys for O(1) lookup.
+ *
+ * @param seed - World seed (hex string, typically 64 characters from SHA-256).
+ * @returns Map from sector key (`"x,y"`) to its initial {@link SectorState}.
+ */
+export function generateWorld(seed: string): Map<string, SectorState> {
+  const sectors = new Map<string, SectorState>();
+  const half = Math.floor(GRID_SIZE / 2);
+
+  for (let x = -half; x <= half; x++) {
+    for (let y = -half; y <= half; y++) {
+      const coords: Coords = { x, y };
+      const key = `${x},${y}`;
+      sectors.set(key, {
+        coords,
+        nodes: generateNodes(seed, coords),
+        terrain: generateTerrain(seed, coords),
+        adjacentSectors: getAdjacentSectors(coords),
+      });
+    }
+  }
+
+  return sectors;
+}
+
+// ---------------------------------------------------------------------------
+// Seed generation
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate a cryptographically random world seed.
+ *
+ * Uses `crypto.randomUUID()` as entropy input so the seed is both random
+ * and human-distinguishable (64 hex characters after hashing).  The seed
+ * should be committed to the shared ledger before the game starts so that
+ * all participants can verify world generation independently.
+ *
+ * @returns 64-character lowercase hex string suitable for use as a world seed.
+ */
+export function generateSeed(): string {
+  return createHash('sha256').update(crypto.randomUUID()).digest('hex');
+}
