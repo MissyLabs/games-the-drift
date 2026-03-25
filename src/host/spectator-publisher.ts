@@ -401,6 +401,25 @@ export class SpectatorPublisher {
   }
 
   /**
+   * Publish a `teleport:used` event when a player uses a teleporter to
+   * fast-travel between sectors.
+   */
+  async teleportUsed(
+    playerPubkey: string,
+    fromSector: Coords,
+    toSector: Coords,
+    tick: number,
+  ): Promise<void> {
+    await this.publish({
+      event: 'teleport:used',
+      playerPubkey,
+      fromSector,
+      toSector,
+      tick,
+    });
+  }
+
+  /**
    * Publish a `sector:discovered` event when a player enters a sector for the
    * first time, especially notable for sectors beyond the initial grid.
    */

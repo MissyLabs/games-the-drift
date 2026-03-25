@@ -216,6 +216,9 @@ export type DriftMessageType =
   | 'craft:request'
   | 'craft:complete'
   | 'craft:rejected'
+  | 'teleport:request'
+  | 'teleport:success'
+  | 'teleport:rejected'
   | 'tick:update';
 
 // ---------------------------------------------------------------------------
@@ -408,6 +411,35 @@ export interface SectorEnterPayload {
   sector: Coords;
   playerPubkeyHex: string;
   timestamp: number;
+}
+
+/** Sent via encrypted DM from player to host to teleport between sectors. */
+export interface TeleportRequestPayload {
+  type: 'teleport:request';
+  /** Sector containing the source teleporter. */
+  fromSector: Coords;
+  /** Node ID of the source teleporter structure. */
+  fromNodeId: string;
+  /** Sector containing the destination teleporter. */
+  toSector: Coords;
+  /** Node ID of the destination teleporter structure. */
+  toNodeId: string;
+  playerPubkeyHex: string;
+  timestamp: number;
+  signature: string;
+}
+
+/** Sent via encrypted DM from host to player on successful teleportation. */
+export interface TeleportSuccessPayload {
+  type: 'teleport:success';
+  fromSector: Coords;
+  toSector: Coords;
+}
+
+/** Sent via encrypted DM from host to player when teleport is rejected. */
+export interface TeleportRejectedPayload {
+  type: 'teleport:rejected';
+  reason: string;
 }
 
 /** Broadcast on `game:drift` at the start of every tick. */

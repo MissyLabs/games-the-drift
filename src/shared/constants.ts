@@ -98,6 +98,9 @@ export const TELEPORTER_BUILD_COST_PLASMA = 10;
 /** Ticks required to complete a teleporter build. */
 export const TELEPORTER_BUILD_TICKS = 6;
 
+/** Cooldown in milliseconds between teleport uses for the same player. */
+export const TELEPORT_COOLDOWN_MS = 10_000;
+
 /** Maximum level a structure can be upgraded to. */
 export const MAX_STRUCTURE_LEVEL = 3;
 

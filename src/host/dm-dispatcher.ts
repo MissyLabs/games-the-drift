@@ -26,6 +26,7 @@ import type {
   ResourceTransferPayload,
   SectorEnterPayload,
   CraftRequestPayload,
+  TeleportRequestPayload,
   LedgerEntry,
 } from '../shared/types.js';
 import { RESOURCE_TYPES } from '../shared/types.js';
@@ -34,6 +35,7 @@ import {
   sectorTag,
   CRAFTING_RECIPES,
   MAX_RESOURCE_BALANCE,
+  TELEPORT_COOLDOWN_MS,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -41,6 +43,8 @@ import {
   createBuildRejected,
   createAlreadyClaimed,
   createCraftRejected,
+  createTeleportSuccess,
+  createTeleportRejected,
 } from '../shared/messages.js';
 import { verifyAnySolution } from './challenge-generator.js';
 
@@ -69,6 +73,14 @@ export interface DmDispatchContext {
 // ---------------------------------------------------------------------------
 
 export class DmDispatcher {
+  /** Per-player cooldown for teleport usage. */
+  private teleportCooldowns: Map<string, number> = new Map();
+
+  /** Expose cooldown map for testing. */
+  getTeleportCooldowns(): Map<string, number> {
+    return this.teleportCooldowns;
+  }
+
   /**
    * Dispatch an incoming encrypted DM to the appropriate handler based on
    * the `type` discriminant in the decoded payload.
@@ -169,6 +181,18 @@ export class DmDispatcher {
           }
           await this.handleCraftRequest(
             craftPayload, envelope.senderPeerId, senderPubkey, ctx,
+          );
+          break;
+        }
+
+        case 'teleport:request': {
+          const teleportPayload = payload as unknown as TeleportRequestPayload;
+          if (teleportPayload.playerPubkeyHex && teleportPayload.playerPubkeyHex !== senderPubkey) {
+            ctx.log.warn(` Teleport pubkey mismatch`);
+            return;
+          }
+          await this.handleTeleportRequest(
+            teleportPayload, envelope.senderPeerId, senderPubkey, ctx,
           );
           break;
         }
@@ -688,6 +712,94 @@ export class DmDispatcher {
 
     // Send the current sector state immediately.
     void this.broadcastSectorState(sector, ctx);
+  }
+
+  private async handleTeleportRequest(
+    payload: TeleportRequestPayload,
+    senderPeerId: string,
+    senderPubkey: string,
+    ctx: DmDispatchContext,
+  ): Promise<void> {
+    // Cooldown check
+    const lastTeleport = this.teleportCooldowns.get(senderPubkey) ?? 0;
+    if (Date.now() - lastTeleport < TELEPORT_COOLDOWN_MS) {
+      await ctx.node.sendDirect(senderPeerId, encodePayload(
+        createTeleportRejected('Teleport on cooldown'),
+      ), senderPubkey);
+      return;
+    }
+
+    // Player must be in the source sector
+    const player = ctx.players.get(senderPubkey);
+    if (!player) {
+      await ctx.node.sendDirect(senderPeerId, encodePayload(
+        createTeleportRejected('Player not found'),
+      ), senderPubkey);
+      return;
+    }
+
+    const fromKey = `${payload.fromSector.x},${payload.fromSector.y}`;
+    if (!player.subscribedSectors.has(fromKey)) {
+      await ctx.node.sendDirect(senderPeerId, encodePayload(
+        createTeleportRejected('Not in source sector'),
+      ), senderPubkey);
+      return;
+    }
+
+    // Validate the teleporter pair
+    const isAllied = (owner: string) => ctx.allianceManager.areAllied(senderPubkey, owner);
+    const result = ctx.sectorManager.validateTeleport(
+      payload.fromNodeId, payload.toNodeId, senderPubkey, isAllied,
+    );
+
+    if (!result.valid) {
+      await ctx.node.sendDirect(senderPeerId, encodePayload(
+        createTeleportRejected(result.error!),
+      ), senderPubkey);
+      return;
+    }
+
+    // Execute the teleport: move player to destination sector
+    const toKey = `${payload.toSector.x},${payload.toSector.y}`;
+
+    // Register the sector entry via PlayerManager
+    const enterResult = ctx.playerManager.trySectorEnter(
+      senderPubkey, toKey, true, ctx.currentTick,
+    );
+
+    if (!enterResult.allowed) {
+      await ctx.node.sendDirect(senderPeerId, encodePayload(
+        createTeleportRejected('Cannot enter destination sector'),
+      ), senderPubkey);
+      return;
+    }
+
+    // Record cooldown
+    this.teleportCooldowns.set(senderPubkey, Date.now());
+
+    // Track first-sector-entrant scoring
+    ctx.scoreManager.recordSectorEntry(senderPubkey, toKey);
+
+    // Ensure the host is subscribed to the destination sector tag
+    const destTag = sectorTag(payload.toSector.x, payload.toSector.y);
+    ctx.node.subscribe(destTag);
+
+    // Send success response
+    await ctx.node.sendDirect(senderPeerId, encodePayload(
+      createTeleportSuccess(payload.fromSector, payload.toSector),
+    ), senderPubkey);
+
+    // Broadcast the destination sector state
+    void this.broadcastSectorState(payload.toSector, ctx);
+
+    // Spectator event
+    await ctx.spectator.teleportUsed(
+      senderPubkey, payload.fromSector, payload.toSector, ctx.currentTick,
+    );
+
+    ctx.log.info(
+      ` Teleport: ${senderPubkey.slice(0, 8)}... from (${payload.fromSector.x},${payload.fromSector.y}) to (${payload.toSector.x},${payload.toSector.y})`,
+    );
   }
 
   // -------------------------------------------------------------------------

@@ -519,6 +519,15 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!payload.crafterPubkeyHex) return 'Missing crafterPubkeyHex';
       if (!isValidPubkeyHex(payload.crafterPubkeyHex)) return 'Invalid crafterPubkeyHex format';
       break;
+
+    case 'teleport:request':
+      if (!payload.fromSector) return 'Missing fromSector';
+      if (!payload.fromNodeId) return 'Missing fromNodeId';
+      if (!payload.toSector) return 'Missing toSector';
+      if (!payload.toNodeId) return 'Missing toNodeId';
+      if (!payload.playerPubkeyHex) return 'Missing playerPubkeyHex';
+      if (!isValidPubkeyHex(payload.playerPubkeyHex)) return 'Invalid playerPubkeyHex format';
+      break;
   }
 
   return null;
@@ -555,6 +564,61 @@ export function createCraftRejected(
   reason: string,
 ): CraftRejectedPayload {
   return { type: 'craft:rejected', recipeId, reason };
+}
+
+// ---------------------------------------------------------------------------
+// Teleport message factories
+// ---------------------------------------------------------------------------
+
+import type {
+  TeleportRequestPayload,
+  TeleportSuccessPayload,
+  TeleportRejectedPayload,
+} from './types.js';
+
+/**
+ * Create a signed `teleport:request` payload sent via encrypted DM from a
+ * player to the host to request teleportation between two sectors.
+ */
+export async function createTeleportRequest(
+  fromSector: Coords,
+  fromNodeId: string,
+  toSector: Coords,
+  toNodeId: string,
+  playerPubkeyHex: string,
+  privateKey: Uint8Array,
+): Promise<TeleportRequestPayload> {
+  const payload: Omit<TeleportRequestPayload, 'signature'> = {
+    type: 'teleport:request',
+    fromSector,
+    fromNodeId,
+    toSector,
+    toNodeId,
+    playerPubkeyHex,
+    timestamp: Date.now(),
+  };
+  const signature = await signPayload(
+    payload as Record<string, unknown>,
+    privateKey,
+  );
+  return { ...payload, signature };
+}
+
+/**
+ * Create a `teleport:success` DM payload.
+ */
+export function createTeleportSuccess(
+  fromSector: Coords,
+  toSector: Coords,
+): TeleportSuccessPayload {
+  return { type: 'teleport:success', fromSector, toSector };
+}
+
+/**
+ * Create a `teleport:rejected` DM payload.
+ */
+export function createTeleportRejected(reason: string): TeleportRejectedPayload {
+  return { type: 'teleport:rejected', reason };
 }
 
 // Re-export SectorStatePayload type so callers can build sector broadcasts

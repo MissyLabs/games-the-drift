@@ -175,6 +175,22 @@ export class PlayerMessageHandler {
           break;
         }
 
+        case 'teleport:success': {
+          const ts = payload as unknown as { fromSector: { x: number; y: number }; toSector: { x: number; y: number } };
+          this.ctx.log.info(
+            ` Teleported from (${ts.fromSector.x},${ts.fromSector.y}) to (${ts.toSector.x},${ts.toSector.y})`,
+          );
+          // Enter the destination sector so we get its state
+          void this.ctx.enterSector(ts.toSector);
+          break;
+        }
+
+        case 'teleport:rejected': {
+          const tr = payload as unknown as { reason: string };
+          this.ctx.log.info(` Teleport rejected: ${tr.reason}`);
+          break;
+        }
+
         default:
           break;
       }

@@ -324,7 +324,7 @@ export class PlayerActionEngine {
   }
 
   // -------------------------------------------------------------------------
-  // Step 4: Exploration
+  // Step 4: Exploration (with teleport awareness)
   // -------------------------------------------------------------------------
 
   private async explore(state: SectorStatePayload | null): Promise<void> {
@@ -334,6 +334,10 @@ export class PlayerActionEngine {
       );
 
       if (unclaimedWithChallenge.length === 0) {
+        // Try teleporting if we own teleporters in multiple sectors
+        const teleported = await this.tryTeleport(state);
+        if (teleported) return;
+
         const nextSector = this.ctx.explorer.chooseNextSector(
           state.adjacentSectors,
         );
@@ -352,5 +356,85 @@ export class PlayerActionEngine {
         await this.ctx.enterSector(fallback);
       }
     }
+  }
+
+  /**
+   * Try to use a teleporter to fast-travel to a distant sector.
+   * Looks for a completed teleporter in the current sector owned by us,
+   * and a destination teleporter in a different sector (also owned by us or an ally).
+   * Returns true if a teleport request was sent.
+   */
+  private async tryTeleport(state: SectorStatePayload): Promise<boolean> {
+    if (this.ctx.hostPeerId === null) return false;
+
+    const myPubkey = this.ctx.getPublicKeyHex();
+
+    // Find a teleporter in the current sector that we own
+    const sourceTeleporterNode = state.nodes.find(n =>
+      n.owner === myPubkey &&
+      n.structures.some(s => s.type === 'teleporter' && s.buildProgress >= 100),
+    );
+    if (!sourceTeleporterNode) return false;
+
+    // Find a destination teleporter we own in a different sector (from ownedNodes)
+    let destNodeId: string | null = null;
+    let destSector: Coords | null = null;
+    const currentKey = `${state.sector.x},${state.sector.y}`;
+
+    for (const [nodeId, node] of this.ctx.ownedNodes) {
+      if (nodeId === sourceTeleporterNode.nodeId) continue;
+
+      // Check if in a different sector (nodeId format: n-{x}.{y}.{index})
+      const match = nodeId.match(/^n-(-?\d+)\.(-?\d+)\.\d+$/);
+      if (!match) continue;
+      const nx = parseInt(match[1], 10);
+      const ny = parseInt(match[2], 10);
+      const nodeKey = `${nx},${ny}`;
+      if (nodeKey === currentKey) continue;
+
+      // Check if this node has a completed teleporter
+      const hasTeleporter = node.structures.some(
+        s => s.type === 'teleporter' && s.buildProgress >= 100,
+      );
+      if (hasTeleporter) {
+        destNodeId = nodeId;
+        destSector = { x: nx, y: ny };
+        break;
+      }
+    }
+
+    if (!destNodeId || !destSector) return false;
+
+    // Prefer teleporting to unvisited sectors or sectors far away
+    if (this.ctx.explorer.getVisited().has(`${destSector.x},${destSector.y}`)) {
+      // Only teleport to visited sectors if we've visited most adjacent ones
+      const unvisitedAdj = state.adjacentSectors.filter(
+        adj => !this.ctx.explorer.getVisited().has(`${adj.x},${adj.y}`),
+      );
+      if (unvisitedAdj.length > 0) return false;
+    }
+
+    this.ctx.log.info(
+      ` Teleporting from (${state.sector.x},${state.sector.y}) to (${destSector.x},${destSector.y})`,
+    );
+
+    const teleportPayload = {
+      type: 'teleport:request' as const,
+      fromSector: state.sector,
+      fromNodeId: sourceTeleporterNode.nodeId,
+      toSector: destSector,
+      toNodeId: destNodeId,
+      playerPubkeyHex: myPubkey,
+      timestamp: Date.now(),
+      signature: '',
+    };
+
+    await this.ctx.sendDirect(
+      this.ctx.hostPeerId,
+      encodePayload(teleportPayload),
+      this.ctx.hostPubkeyHex ?? undefined,
+    );
+
+    return true;
   }
 }

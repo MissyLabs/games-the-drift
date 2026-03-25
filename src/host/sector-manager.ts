@@ -45,6 +45,79 @@ export class SectorManager {
   }
 
   /**
+   * Find all completed teleporter nodes owned by a given player.
+   * Returns pairs of (nodeId, sectorKey) for teleporters with buildProgress === 100.
+   */
+  getPlayerTeleporters(ownerPubkey: string): Array<{ nodeId: string; sectorKey: string; coords: Coords }> {
+    const result: Array<{ nodeId: string; sectorKey: string; coords: Coords }> = [];
+    for (const [key, sector] of this.sectors) {
+      for (const node of sector.nodes) {
+        if (node.owner === ownerPubkey) {
+          const hasTeleporter = node.structures.some(
+            s => s.type === 'teleporter' && s.buildProgress >= 100,
+          );
+          if (hasTeleporter) {
+            result.push({ nodeId: node.nodeId, sectorKey: key, coords: sector.coords });
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Validate a teleport request: both source and destination must have completed
+   * teleporter structures owned by the requesting player (or an ally).
+   */
+  validateTeleport(
+    fromNodeId: string,
+    toNodeId: string,
+    playerPubkey: string,
+    isAllied: (owner: string) => boolean,
+  ): { valid: boolean; error?: string; fromSector?: SectorState; toSector?: SectorState } {
+    const fromFound = this.findNode(fromNodeId);
+    if (!fromFound) return { valid: false, error: 'Source node not found' };
+
+    const toFound = this.findNode(toNodeId);
+    if (!toFound) return { valid: false, error: 'Destination node not found' };
+
+    // Source must be owned by the player or an ally
+    if (fromFound.node.owner !== playerPubkey && !isAllied(fromFound.node.owner ?? '')) {
+      return { valid: false, error: 'Source node not owned by you or an ally' };
+    }
+
+    // Destination must be owned by the player or an ally
+    if (toFound.node.owner !== playerPubkey && !isAllied(toFound.node.owner ?? '')) {
+      return { valid: false, error: 'Destination node not owned by you or an ally' };
+    }
+
+    // Source must have a completed teleporter
+    const fromHasTeleporter = fromFound.node.structures.some(
+      s => s.type === 'teleporter' && s.buildProgress >= 100,
+    );
+    if (!fromHasTeleporter) {
+      return { valid: false, error: 'Source node has no completed teleporter' };
+    }
+
+    // Destination must have a completed teleporter
+    const toHasTeleporter = toFound.node.structures.some(
+      s => s.type === 'teleporter' && s.buildProgress >= 100,
+    );
+    if (!toHasTeleporter) {
+      return { valid: false, error: 'Destination node has no completed teleporter' };
+    }
+
+    // Source and destination must be in different sectors
+    const fromKey = `${fromFound.sector.coords.x},${fromFound.sector.coords.y}`;
+    const toKey = `${toFound.sector.coords.x},${toFound.sector.coords.y}`;
+    if (fromKey === toKey) {
+      return { valid: false, error: 'Source and destination are in the same sector' };
+    }
+
+    return { valid: true, fromSector: fromFound.sector, toSector: toFound.sector };
+  }
+
+  /**
    * Get or lazily generate a sector at the given coordinates.
    * Returns undefined only if the coordinates are out of bounds.
    */
