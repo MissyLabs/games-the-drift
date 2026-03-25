@@ -15,6 +15,7 @@
 
 import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
 import { DmValidator } from './dm-validator.js';
+import { AllianceManager } from './alliance-manager.js';
 import type {
   PlayerState,
   SectorState,
@@ -32,7 +33,7 @@ import type {
   LedgerEntry,
   PlayerScore,
   Alliance,
-  AllianceTerms,
+
   AllianceAcceptPayload,
   AllianceLeavePayload,
   ResourceTransferPayload,
@@ -51,7 +52,7 @@ import {
   EXTRACTOR_BUILD_COST,
   CRAFTING_RECIPES,
   MAX_RESOURCE_BALANCE,
-  MAX_ALLIANCES_PER_PLAYER,
+
   SECTOR_ENTER_COOLDOWN_MS,
   JOIN_COOLDOWN_MS,
   MAX_PLAYERS_PER_SECTOR,
@@ -170,8 +171,8 @@ export class DriftHost {
    */
   private readonly firstSectorVisitors: Set<string> = new Set();
 
-  /** Active alliances indexed by alliance ID. */
-  private readonly alliances: Map<string, Alliance> = new Map();
+  /** Alliance lifecycle management. */
+  private readonly allianceManager = new AllianceManager();
 
   /**
    * The host's own peer ID extracted from its first multiaddr after start.
@@ -289,7 +290,7 @@ export class DriftHost {
 
       // Restore alliances
       for (const sa of snapshot.alliances) {
-        this.alliances.set(sa.id, sa);
+        this.allianceManager.set(sa.id, sa);
       }
 
       // Restore build queue
@@ -310,7 +311,7 @@ export class DriftHost {
     }
 
     this.tickProcessor = new TickProcessor(this.sectorManager, this.players, this.seed);
-    this.tickProcessor.setAlliances(this.alliances);
+    this.tickProcessor.setAlliances(this.allianceManager.getAll());
 
     // Restore craft queue from snapshot (after TickProcessor is created)
     if (snapshot && snapshot.seed === this.seed && snapshot.craftQueue) {
@@ -500,12 +501,12 @@ export class DriftHost {
    * @returns Computed {@link PlayerScore}, or `null` if the player is unknown.
    */
   getAlliances(): Map<string, Alliance> {
-    return this.alliances;
+    return this.allianceManager.getAll();
   }
 
   /** Get alliances that a player belongs to. */
   getPlayerAlliances(pubkey: string): Alliance[] {
-    return [...this.alliances.values()].filter(a => a.members.includes(pubkey));
+    return this.allianceManager.getPlayerAlliances(pubkey);
   }
 
   getPlayerScore(pubkey: string): PlayerScore | null {
@@ -575,7 +576,7 @@ export class DriftHost {
       totalNodes,
       claimedNodes,
       totalStructures,
-      alliances: this.alliances.size,
+      alliances: this.allianceManager.size,
       dedupCacheSize: this.dmValidator.getDedupCacheSize(),
       activeCooldowns: this.dmValidator.getActiveCooldowns(),
       buildQueueSize,
@@ -891,36 +892,15 @@ export class DriftHost {
       return;
     }
 
-    // Check if these players are already in an alliance together
-    const existing = [...this.alliances.values()].find(
-      a => a.members.includes(accepter) && a.members.includes(proposer),
+    const result = this.allianceManager.formAlliance(
+      proposer, accepter, payload.allianceName, payload.terms, this.currentTick,
     );
-    if (existing) {
-      console.log(`[DriftHost] Players already allied in "${existing.name}"`);
+    if (!result.success) {
+      console.warn(`[DriftHost] Alliance rejected: ${result.error}`);
       return;
     }
 
-    // Check alliance limit per player
-    const accepterAlliances = this.getPlayerAlliances(accepter).length;
-    const proposerAlliances = this.getPlayerAlliances(proposer).length;
-    if (accepterAlliances >= MAX_ALLIANCES_PER_PLAYER || proposerAlliances >= MAX_ALLIANCES_PER_PLAYER) {
-      console.warn(`[DriftHost] Alliance rejected: one or both players at max alliances (${MAX_ALLIANCES_PER_PLAYER})`);
-      return;
-    }
-
-    const allianceId = `alliance-${Date.now()}-${proposer.slice(0, 8)}`;
-    const alliance: Alliance = {
-      id: allianceId,
-      name: payload.allianceName,
-      members: [proposer, accepter],
-      terms: payload.terms,
-      formedAtTick: this.currentTick,
-      expiresAtTick: payload.terms.duration > 0
-        ? this.currentTick + payload.terms.duration
-        : 0,
-    };
-
-    this.alliances.set(allianceId, alliance);
+    const alliance = result.alliance!;
 
     // Record on ledger
     await this.recordLedgerEntry({
@@ -928,7 +908,7 @@ export class DriftHost {
       tick: this.currentTick,
       timestamp: Date.now(),
       data: {
-        allianceId,
+        allianceId: alliance.id,
         name: alliance.name,
         members: alliance.members,
         terms: alliance.terms,
@@ -939,7 +919,7 @@ export class DriftHost {
     // Broadcast on game tag
     await this.node.broadcast([GAME_TAG], encodePayload({
       type: 'alliance:formed',
-      allianceId,
+      allianceId: alliance.id,
       name: alliance.name,
       members: alliance.members,
       tick: this.currentTick,
@@ -968,20 +948,14 @@ export class DriftHost {
     payload: AllianceLeavePayload,
     senderPubkey: string,
   ): Promise<void> {
-    const alliance = [...this.alliances.values()].find(
-      a => a.name === payload.allianceName && a.members.includes(senderPubkey),
-    );
-
-    if (!alliance) {
+    const result = this.allianceManager.leaveAlliance(senderPubkey, payload.allianceName);
+    if (!result) {
       console.warn(`[DriftHost] Alliance leave: player not in "${payload.allianceName}"`);
       return;
     }
 
-    alliance.members = alliance.members.filter(m => m !== senderPubkey);
-
-    if (alliance.members.length <= 1) {
-      // Dissolve alliance
-      this.alliances.delete(alliance.id);
+    const { alliance, dissolved } = result;
+    if (dissolved) {
       console.log(`[DriftHost] Alliance "${alliance.name}" dissolved (${senderPubkey.slice(0, 8)}... left)`);
     } else {
       console.log(`[DriftHost] ${senderPubkey.slice(0, 8)}... left alliance "${alliance.name}"`);
@@ -1023,9 +997,7 @@ export class DriftHost {
     }
 
     // Check alliance or same-sector requirement
-    const inAlliance = [...this.alliances.values()].some(
-      a => a.members.includes(senderPubkey) && a.members.includes(payload.recipientPubkeyHex),
-    );
+    const inAlliance = this.allianceManager.areAllied(senderPubkey, payload.recipientPubkeyHex);
     const inSameSector = [...sender.subscribedSectors].some(
       s => recipient.subscribedSectors.has(s),
     );
@@ -1844,11 +1816,9 @@ export class DriftHost {
     }
 
     // --- Expire alliances ---
-    for (const [id, alliance] of this.alliances) {
-      if (alliance.expiresAtTick > 0 && this.currentTick >= alliance.expiresAtTick) {
-        this.alliances.delete(id);
-        console.log(`[DriftHost] Alliance "${alliance.name}" expired at tick ${this.currentTick}`);
-      }
+    const expired = this.allianceManager.expireAlliances(this.currentTick);
+    for (const name of expired) {
+      console.log(`[DriftHost] Alliance "${name}" expired at tick ${this.currentTick}`);
     }
 
     // --- Periodic map overview and leaderboard (every 5 ticks) ---
@@ -1868,7 +1838,7 @@ export class DriftHost {
         `[DriftHost] Tick ${this.currentTick} | ` +
           `Players: ${this.players.size} | ` +
           `Nodes claimed: ${this.countClaimedNodes()} | ` +
-          `Alliances: ${this.alliances.size}`,
+          `Alliances: ${this.allianceManager.size}`,
       );
     }
   }
@@ -1940,7 +1910,7 @@ export class DriftHost {
       this.currentTick,
       this.getExploredSectorCount(),
       this.countClaimedNodes(),
-      this.alliances.size,
+      this.allianceManager.size,
       topExplorers.slice(0, 10),
     );
   }
@@ -1995,7 +1965,7 @@ export class DriftHost {
       this.currentTick,
       this.sectorManager.getAllSectors(),
       this.players,
-      this.alliances,
+      this.allianceManager.getAll(),
       this.sectorManager.getBuildQueue(),
       this.tickProcessor.getCraftQueue(),
       this.coBuildsCount,
