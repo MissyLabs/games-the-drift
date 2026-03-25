@@ -78,12 +78,22 @@ function generateTerrain(seed: string, coords: Coords): TerrainType {
  * @param tick   - Current game tick at the time the challenge is issued.
  * @returns A {@link Challenge} ready to be embedded in {@link NodeState}.
  */
-export function generateChallenge(seed: string, nodeId: string, tick: number): Challenge {
+export function generateChallenge(
+  seed: string,
+  nodeId: string,
+  tick: number,
+  activeBotCount: number = 0,
+): Challenge {
   const challengeSeed = hashHex(seed, 'challenge', nodeId, `${tick}`);
   const target = hashHex(challengeSeed, 'target');
+
+  // Dynamic difficulty: base + scaling with active bots in the sector
+  // Each bot beyond the first adds 1 bit of difficulty
+  const dynamicDifficulty = CHALLENGE_DIFFICULTY_BASE + Math.max(0, activeBotCount - 1);
+
   return {
     type: 'hash-preimage',
-    difficulty: CHALLENGE_DIFFICULTY_BASE,
+    difficulty: dynamicDifficulty,
     target,
     seed: challengeSeed,
   };

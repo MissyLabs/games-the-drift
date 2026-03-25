@@ -1118,10 +1118,13 @@ export class DriftHost {
       // Generate a fresh challenge now that the node is unclaimed.
       const found = this.sectorManager.findNode(decay.nodeId);
       if (found && found.node.challenge === null) {
+        // Count active bots in this sector for dynamic difficulty
+        const activeBots = this.countActiveBotsInSector(decay.sectorKey);
         found.node.challenge = generateChallenge(
           this.seed,
           decay.nodeId,
           this.currentTick,
+          activeBots,
         );
       }
 
@@ -1235,6 +1238,15 @@ export class DriftHost {
   // -------------------------------------------------------------------------
 
   /** Count all nodes across every sector that have a non-null owner. */
+  /** Count active bots subscribed to a sector. */
+  private countActiveBotsInSector(sectorKey: string): number {
+    let count = 0;
+    for (const player of this.players.values()) {
+      if (player.subscribedSectors.has(sectorKey)) count++;
+    }
+    return count;
+  }
+
   private countClaimedNodes(): number {
     let count = 0;
     for (const sector of this.sectorManager.getAllSectors().values()) {
