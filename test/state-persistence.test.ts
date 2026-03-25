@@ -10,7 +10,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StatePersistence, type GameSnapshot } from '../src/host/state-persistence.js';
-import { generateWorld } from '../src/host/world-generator.js';
+import { generateWorld, generateSector } from '../src/host/world-generator.js';
+import { SectorManager } from '../src/host/sector-manager.js';
+import { GRID_SIZE } from '../src/shared/constants.js';
 import type {
   PlayerState,
   SectorState,
@@ -292,6 +294,36 @@ describe('StatePersistence', () => {
 
     // craftQueue should be empty array or undefined
     expect(snapshot!.craftQueue?.length ?? 0).toBe(0);
+  });
+
+  it('persists dynamically generated sectors beyond initial grid', async () => {
+    // Generate world and add a dynamic sector via SectorManager
+    const world = generateWorld(TEST_SEED);
+    const sm = new SectorManager(world, TEST_SEED);
+
+    // Trigger lazy generation of a sector beyond the 3x3 grid
+    const dynamicSector = sm.getSector({ x: 5, y: 5 });
+    expect(dynamicSector).toBeDefined();
+
+    const allSectors = sm.getAllSectors();
+    expect(allSectors.size).toBe(GRID_SIZE * GRID_SIZE + 1);
+
+    const players = new Map<string, PlayerState>();
+    const alliances = new Map<string, Alliance>();
+    const buildQueue = new Map<string, BuildQueueEntry>();
+
+    await persistence.save(TEST_SEED, 10, allSectors, players, alliances, buildQueue);
+    const snapshot = await persistence.load();
+
+    expect(snapshot!.sectors.length).toBe(GRID_SIZE * GRID_SIZE + 1);
+    const keys = snapshot!.sectors.map(s => s.key);
+    expect(keys).toContain('5,5');
+
+    // Verify the dynamic sector data is correct
+    const saved = snapshot!.sectors.find(s => s.key === '5,5');
+    expect(saved).toBeDefined();
+    expect(saved!.coords).toEqual({ x: 5, y: 5 });
+    expect(saved!.nodes.length).toBeGreaterThan(0);
   });
 
   it('deserializePlayer handles empty sets', () => {
