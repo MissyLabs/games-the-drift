@@ -102,6 +102,7 @@ export class SpectatorServer {
   private server: ReturnType<typeof createServer> | null = null;
   private wss: WebSocketServer | null = null;
   private clients: Set<WebSocket> = new Set();
+  private pingInterval: ReturnType<typeof setInterval> | null = null;
   /** Ring buffer of recent events for late-joining browsers. */
   private readonly recentEvents: Array<Record<string, unknown>> = [];
   private readonly maxRecentEvents = 50;
@@ -134,6 +135,7 @@ export class SpectatorServer {
 
     this.wss.on('connection', (ws: WebSocket) => {
       this.clients.add(ws);
+      (ws as WebSocket & { isAlive: boolean }).isAlive = true;
       this.log.info('Browser connected', { clients: this.clients.size });
 
       // Send current snapshot immediately, then replay recent events.
@@ -141,6 +143,10 @@ export class SpectatorServer {
       for (const event of this.recentEvents) {
         this.send(ws, { type: 'event', event });
       }
+
+      ws.on('pong', () => {
+        (ws as WebSocket & { isAlive: boolean }).isAlive = true;
+      });
 
       ws.on('close', () => {
         this.clients.delete(ws);
@@ -152,6 +158,20 @@ export class SpectatorServer {
         this.clients.delete(ws);
       });
     });
+
+    // Heartbeat: detect dead connections every 30 seconds.
+    this.pingInterval = setInterval(() => {
+      for (const ws of this.clients) {
+        const alive = (ws as WebSocket & { isAlive: boolean });
+        if (!alive.isAlive) {
+          this.clients.delete(ws);
+          try { ws.terminate(); } catch { /* ignore */ }
+          continue;
+        }
+        alive.isAlive = false;
+        try { ws.ping(); } catch { /* ignore */ }
+      }
+    }, 30_000);
 
     return new Promise<void>((resolve) => {
       this.server!.listen(this.port, this.bindHost, () => {
@@ -165,6 +185,11 @@ export class SpectatorServer {
    * Stop the server and disconnect all clients.
    */
   async stop(): Promise<void> {
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
+
     for (const ws of this.clients) {
       try { ws.close(); } catch { /* ignore */ }
     }
