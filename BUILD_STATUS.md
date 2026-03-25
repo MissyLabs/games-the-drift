@@ -34,15 +34,29 @@
    - Host updates snapshot after every tick
    - SpectatorPublisher.setOnEvent() bridges events to web server in real-time
 
-3. **Test expansion**: 1,945 → 2,007 tests (+62) across 6 new test files:
+3. **Test expansion**: 1,945 → 2,025 tests (+80) across 8 new test files:
    - spectator-server.test.ts (20): HTTP serving, WebSocket snapshot/events, MIME types, 404, traversal
    - spectator-server-edge.test.ts (10): rapid events, disconnect, concurrent clients, double stop
    - spectator-host-integration.test.ts (3): port config, default disabled, accessor
    - spectator-ui-content.test.ts (15): HTML structure, JS WebSocket handling, CSS properties
    - spectator-publisher-bridge.test.ts (5): onEvent callback, null safety, all 17 event types
    - cli-spectator-args.test.ts (9): spectator CLI args, host --spectator-port
+   - spectator-http-security.test.ts (8): URL-encoded traversal, query strings, null bytes, path normalization
+   - build-world-snapshot.test.ts (6): host snapshot accessors, seed, port config
+   - spectator-e2e.test.ts (4): publisher→server→WebSocket pipeline, late-joining browsers
 
 4. **New dependency**: `ws` (WebSocket library for Node.js)
+
+5. **Security hardening**:
+   - Fixed URL-encoded path traversal in HTTP server (`%2e%2e` bypass)
+   - Added `decodeURIComponent` before path sanitization
+   - Added `publicDir` containment check (resolved path must start with public dir)
+   - 8 HTTP security tests added
+
+6. **Spectator UI enhancements**:
+   - Alliance panel with real-time `alliance:formed` event handling
+   - Sector event display (`sector:event`, `sector:discovered`)
+   - Dynamic grid expansion when new sectors are discovered
 
 ### What Changed in Session 14
 
@@ -69,7 +83,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 2,007 tests, all passing (~22s)
+- [x] 2,025 tests, all passing (~22s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -168,9 +182,9 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,007/2,007 passing (115 test files)
+- Tests: 2,025/2,025 passing (118 test files)
 - Leyline SDK: built and integrated
-- Commits: 204 on main
+- Commits: 209 on main
 - Source: 32 files (29 TS + 3 client-side), ~9,500 lines
 - Tests: 115 files, ~32,000 lines
 
