@@ -317,6 +317,73 @@
 - **Child logger**: Sub-component prefix correct
 - **ISO timestamp**: Starts with YYYY-MM-DD
 
+### ScoreManager (Session 9)
+- **Co-build increment**: Independent per-player counting
+- **Resource transfer tracking**: Separate from co-builds
+- **First entrant**: First player in sector gets true, second gets false
+- **Re-entry**: Same player re-entering same sector not double-counted
+- **Multi-sector first entries**: Counted correctly across sectors
+- **Score computation**: Integrates all counters with SectorManager
+- **Max-level structure bonus**: Correctly identified at level ≥ 3
+- **Cooperation scoring**: Alliance count + co-builds + transfers
+- **Cleanup**: Departed players removed from all maps
+- **Persistence round-trip**: Restore from snapshot preserves all state
+
+### State Persistence Round-Trip (Session 9)
+- **Player inventory**: Exact amounts survive save/load
+- **Player sets**: subscribedSectors, sectorsExplored, nodesOwned survive as Sets
+- **Alliance data**: ID, name, members, terms, tick data survive
+- **Build queue**: structureType, ticksRemaining, resourceCost survive
+- **Craft queue**: recipeId, nodeId, ticksRemaining survive
+- **Scoring counters**: coBuilds, transfers, firstSectorVisitors, sectorFirstEntrant survive
+- **Node state**: Owner, challenge, structures (level, health) survive
+- **Multi-player**: Multiple players each with distinct state survive
+- **Missing file**: Returns null gracefully
+
+### Builder Decision-Making (Session 9)
+- **No nodes**: Returns null
+- **No resources**: Returns null
+- **Refinery priority**: Preferred over extractor when affordable
+- **Duplicate prevention**: Skips refinery/beacon if already on node
+- **Capacity limit**: Returns null at MAX_STRUCTURES_PER_NODE
+- **Active build skip**: Nodes with in-progress builds skipped
+- **Wall strategy**: Built on nodes with existing structures for protection
+- **Build count tracking**: Incremented on each decision
+- **Upgrade at max level**: Returns null
+- **Craft output threshold**: Skips recipes producing resources above 20
+
+### Explorer Navigation (Session 9)
+- **Terrain preference**: Crystalline > volcanic > plains > barren
+- **Spiral outward**: Visits ring-2 when ring-1 exhausted
+- **Fallback sector**: Finds unvisited sector for overcrowding recovery
+- **Re-visit**: Visited set count stable on re-entry
+
+### Solver Concurrency (Session 9)
+- **Concurrent guard**: Only one solve at a time, second returns null
+- **Flag reset**: isSolving() returns false after completion
+- **Count tracking**: getSolvedCount() incremented on success
+
+### Upgrade Pubkey Verification (Session 9)
+- **Mismatch detection**: Claimed builderPubkeyHex != envelope sender rejected
+- **Matching pubkey**: Accepted when claimed matches envelope
+
+### Self-Alliance (Session 9)
+- **Prevention**: formAlliance(A, A, ...) returns success=false
+
+### World Determinism (Session 9)
+- **Cross-call identity**: Two generateWorld(same seed) produce identical sectors, nodes, terrain
+- **Cross-seed divergence**: Different seeds produce different worlds
+- **Seed generation**: generateSeed produces unique 64-char hex strings
+
+### Message Helpers (Session 9)
+- **Round-trip**: encodePayload → decodePayload preserves all fields
+- **All message types**: world:init, node:claimed, build:complete, build:rejected, already-claimed, tick:update
+
+### Constants Validation (Session 9)
+- **Positive values**: grid, tick, decay, difficulty, resource cap all positive
+- **Crafting recipes**: All have id, name, inputs, outputs, craftTicks, minLevel
+- **Scoring weights**: Sum to 1.0
+
 ## Edge Cases Not Yet Covered (Future Work)
 
 ### Network-Level

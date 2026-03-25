@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 713 passed, 0 failed
-- **Test Files**: 38
-- **Duration**: ~18 seconds (includes 16s challenge solvability)
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging
+- **Tests**: 864 passed, 0 failed
+- **Test Files**: 47
+- **Duration**: ~19 seconds (includes 16s challenge solvability)
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging, score manager, builder strategy, explorer navigation, solver concurrency, persistence round-trip, message encoding, world determinism, constants validation
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,11 +26,12 @@
 ## Architecture Summary
 
 ```
-src/ (21 files, ~7,600 lines)
+src/ (22 files, ~7,800 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, ~2,090 lines)
+    drift-host.ts          -- Main host bot (MagicNode composition, ~2,020 lines)
     dm-validator.ts         -- DM validation pipeline (dedup, timestamps, signatures, cooldowns)
-    alliance-manager.ts     -- Alliance lifecycle (formation, leaving, expiry, queries)
+    alliance-manager.ts     -- Alliance lifecycle (formation, leaving, expiry, self-alliance prevention)
+    score-manager.ts        -- Scoring state (co-builds, transfers, first-entrant tracking)
     world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
     challenge-generator.ts -- 3 challenge types + unified solver/verifier
     sector-manager.ts      -- Lazy sector generation, build queue, 4 structure types
@@ -53,7 +54,7 @@ src/ (21 files, ~7,600 lines)
     start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius)
     start-player.ts        -- CLI player entry point (--port, --data)
 
-test/ (38 files, ~10,700 lines)
+test/ (47 files, ~12,800 lines)
 ```
 
 ## Feature Summary
@@ -122,3 +123,18 @@ test/ (38 files, ~10,700 lines)
 - DriftHost and DriftPlayer migrated from console.log to Logger
 - Stress/load tests: 50 players, mass disconnect, 500 rapid ticks
 - drift-host.ts reduced from 2,263 to 2,091 lines
+
+### ScoreManager & Test Expansion (Session 9)
+- ScoreManager module extracted (co-builds, transfers, first-entrant tracking, score computation)
+- Upgrade:request DMs now verify claimed pubkey against envelope sender
+- Self-alliance prevention added to AllianceManager
+- drift-host.ts reduced from 2,091 to 2,023 lines
+- 144 new tests across 8 new test files:
+  - ScoreManager unit tests (16)
+  - Session 9 edge cases: tick processing, crafting, builds, challenges, sectors (27)
+  - DM dispatch validation (12)
+  - State persistence round-trip (11)
+  - Alliance edge cases (13)
+  - Explorer/solver unit tests (16)
+  - Builder decision-making (19)
+  - World determinism, messages, scoring, reputation, constants (30)

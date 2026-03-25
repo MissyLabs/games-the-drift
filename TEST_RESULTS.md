@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 713
-- **Passing**: 713
+- **Total Tests**: 864
+- **Passing**: 864
 - **Failing**: 0
-- **Test Files**: 38
-- **Duration**: ~18 seconds
-- **Last Run**: Session 8
+- **Test Files**: 47
+- **Duration**: ~19 seconds
+- **Last Run**: Session 9
 
 ## Test Files
 
@@ -50,10 +50,20 @@
 | logger.test.ts | 8 | Logger routing, level filtering, child loggers, timestamps |
 | upgrades.test.ts | 12 | Structure level upgrades, cost scaling |
 | world-generator.test.ts | 21 | World generation, adjacency, determinism, challenges |
+| challenge-rotation-edge.test.ts | 5 | Challenge rotation edge cases across ticks |
+| join-flow.test.ts | 11 | Player join/reconnect flow |
+| score-manager.test.ts | 16 | ScoreManager: co-builds, transfers, first-entrant, persistence |
+| session9-edge-cases.test.ts | 27 | Tick processing, crafting, builds, challenges, sectors |
+| dm-dispatch.test.ts | 12 | DM pubkey mismatch detection, DmValidator edge cases |
+| persistence-roundtrip.test.ts | 11 | Full state persistence save/load round-trip |
+| alliance-edge-cases.test.ts | 13 | Self-alliance, limits, leave/rejoin, expiry |
+| explorer-solver.test.ts | 16 | Explorer navigation, terrain preference, Solver concurrency |
+| builder.test.ts | 19 | Builder: build/upgrade/craft decisions, resource priority |
+| session9-additional.test.ts | 30 | World determinism, messages, scoring, reputation, constants |
 
 ## Test Categories
 
-### Unit Tests (~430)
+### Unit Tests (~530)
 - World generator determinism and correctness
 - Challenge generation and solution verification (3 types)
 - Sector manager CRUD operations
@@ -72,7 +82,7 @@
 - Disconnect/reconnect with state preservation
 - Crafting with resource deduction and output
 
-### Edge Case Tests (~125)
+### Edge Case Tests (~200)
 - Wall decay resistance
 - Simultaneous claim attempts
 - Max structures per node
@@ -96,6 +106,17 @@
 - Per-tick challenge rotation and type variance
 - DmValidator pipeline isolation
 - AllianceManager lifecycle correctness
+- ScoreManager state tracking and cleanup
+- State persistence round-trip for all data types
+- Builder decision priority and capacity limits
+- Explorer terrain preference and spiral navigation
+- Solver concurrency guard
+- World generator determinism across seeds
+- Message encode/decode round-trip
+- Scoring formula weight validation
+- Reputation computation determinism
+- Self-alliance prevention
+- Upgrade pubkey mismatch detection
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors

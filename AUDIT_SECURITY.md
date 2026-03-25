@@ -181,6 +181,17 @@
 - AllianceManager module isolates alliance lifecycle (prevents logic bypass)
 - Each module independently testable with 30 dedicated unit tests
 
+### Upgrade Pubkey Verification (Session 9)
+- **Status**: IMPLEMENTED
+- upgrade:request DMs now verify claimed builderPubkeyHex matches envelope sender
+- Previously missing check that existed for other DM types (challenge:solution, build:request, craft:request)
+- Prevents spoofed upgrade requests using another player's identity
+
+### Self-Alliance Prevention (Session 9)
+- **Status**: IMPLEMENTED
+- AllianceManager rejects formAlliance when proposer === accepter
+- Prevents degenerate self-alliances that could exploit cooperation scoring
+
 ## Security Concerns
 
 ### Low Priority
@@ -216,3 +227,5 @@
 | Malformed pubkeys | 64-char hex validation on all types | DONE |
 | Long-session memory leak | Periodic stale map cleanup (every 50 ticks) | DONE |
 | Challenge specialization | Per-tick challenge rotation (type may change) | DONE |
+| Upgrade spoofing | Envelope sender vs claimed pubkey verification | DONE |
+| Self-alliance scoring exploit | AllianceManager rejects proposer === accepter | DONE |

@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (645 tests)
+- [x] Tests passing (864 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -180,6 +180,29 @@
 - [x] 10 stress/load tests
 - [x] 8 Logger tests
 
+## Session 9 Improvements
+
+### ScoreManager Extraction
+- [x] ScoreManager: extracted scoring state (co-builds, transfers, first-entrant tracking)
+- [x] Score computation delegated to ScoreManager.computeScore()
+- [x] Cleanup method for departed players
+- [x] Persistence restore from snapshot
+- [x] drift-host.ts reduced from 2,091 to 2,023 lines
+
+### Security Fixes
+- [x] upgrade:request DMs now verify claimed pubkey vs envelope sender
+- [x] Self-alliance prevention (proposer === accepter rejected)
+
+### Test Expansion (720 → 864, +144 tests across 8 new files)
+- [x] 16 ScoreManager unit tests
+- [x] 27 session 9 edge cases (tick processing, crafting, builds, challenges, sectors)
+- [x] 12 DM dispatch validation tests
+- [x] 11 state persistence round-trip tests
+- [x] 13 alliance edge case tests
+- [x] 16 explorer/solver unit tests
+- [x] 19 builder decision-making tests
+- [x] 30 world determinism, message, scoring, reputation, constants tests
+
 ## How to Run
 
 ```bash
@@ -189,7 +212,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (713 tests, ~18s)
+# Run tests (864 tests, ~19s)
 npm test
 
 # Start a game host

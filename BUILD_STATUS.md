@@ -1,53 +1,31 @@
 # BUILD STATUS
 
-## Session 8 - 2026-03-25
+## Session 9 - 2026-03-25
 
-### Status: REFACTORED, HARDENED, NEW FEATURES
+### Status: SCORE MANAGER EXTRACTION, TEST EXPANSION, SECURITY FIXES
 
-### What Changed in Session 8
+### What Changed in Session 9
 
-1. **Extracted DmValidator module** (`src/host/dm-validator.ts`):
-   - Replay protection (SHA-256 dedup), timestamp validation, signature verification
-   - Rate limiting with configurable cooldown threshold/duration
-   - Per-tick maintenance methods (resetPerTick, pruneStaleEntries)
-   - Self-contained with public accessors for stats/testing
+1. **Extracted ScoreManager module** (`src/host/score-manager.ts`):
+   - Co-build tracking, resource transfer tracking, first-sector-entrant tracking
+   - Score computation using SectorManager + alliance data
+   - Cleanup method for departed players
+   - Persistence restore from snapshot
+   - drift-host.ts reduced from 2,091 to 2,023 lines
 
-2. **Extracted AllianceManager module** (`src/host/alliance-manager.ts`):
-   - Alliance formation, leaving, expiry lifecycle
-   - Per-player queries (getPlayerAlliances, areAllied)
-   - Fixed alliance ID collision bug (Date.now + randomBytes instead of Date.now + slice)
+2. **Security fixes**:
+   - upgrade:request DMs now verify claimed builderPubkeyHex against envelope sender
+   - Self-alliance prevention in AllianceManager (proposer === accepter rejected)
 
-3. **Per-tick challenge rotation** (PLAN.md anti-specialization):
-   - Unclaimed nodes get challenges regenerated each tick using seed+nodeId+tick
-   - Challenge type may change across ticks (hash-preimage/optimization/pattern-match)
-   - Dynamic difficulty scales with active bots per sector
-
-4. **Structured Logger utility** (`src/shared/logger.ts`):
-   - ISO timestamps, component prefixes, level filtering (debug/info/warn/error)
-   - Structured data output (JSON key-value)
-   - Child loggers for sub-components
-   - DriftHost and DriftPlayer fully migrated from console.log
-
-5. **Stress/load tests** (`test/stress.test.ts`):
-   - 50 players across sectors, all nodes claimed, resource cap enforcement
-   - Mass disconnect decay, 1000 DM validation, dedup correctness
-   - Cooldown isolation, 30-player alliance scaling, mass expiry
-   - 500-tick rapid processing with timing assertion
-
-6. **First-sector-entries scoring fix**:
-   - Exploration scoring had `firstSectorEntries` hardcoded to 0
-   - Added `sectorFirstEntrant` map tracking who entered each sector first
-   - Persistence support for crash recovery
-   - +2 exploration bonus now correctly awarded
-
-7. **Test expansion**: 661 → 720 tests (+59)
-   - 11 DmValidator tests
-   - 19 AllianceManager tests
-   - 4 challenge rotation tests
-   - 5 challenge rotation edge case tests
-   - 10 stress/load tests
-   - 8 Logger tests
-   - 2 first-sector-entries scoring tests
+3. **Test expansion**: 720 → 864 tests (+144) across 8 new test files:
+   - score-manager.test.ts: 16 tests (co-builds, transfers, first-entrant, compute, cleanup, persistence)
+   - session9-edge-cases.test.ts: 27 tests (tick processing, crafting, builds, challenges, sectors, decay)
+   - dm-dispatch.test.ts: 12 tests (pubkey mismatch detection, DmValidator edge cases)
+   - persistence-roundtrip.test.ts: 11 tests (full save/load for all game state)
+   - alliance-edge-cases.test.ts: 13 tests (self-alliance, limits, leave/rejoin, expiry)
+   - explorer-solver.test.ts: 16 tests (navigation, terrain, spiral, concurrency guard)
+   - builder.test.ts: 19 tests (build/upgrade/craft decisions, resource priority, capacity)
+   - session9-additional.test.ts: 30 tests (determinism, messages, scoring, reputation, constants)
 
 ### Completed Components
 
@@ -55,7 +33,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 713 tests, all passing (~18s)
+- [x] 864 tests, all passing (~19s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -66,10 +44,11 @@
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
 - [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
-#### Host Bot (21 source files)
+#### Host Bot (22 source files)
 - [x] DriftHost class (MagicNode composition, full game lifecycle, DM serialisation)
 - [x] DmValidator (extracted: dedup, timestamps, signatures, rate limiting, cooldowns)
-- [x] AllianceManager (extracted: formation, leaving, expiry, queries)
+- [x] AllianceManager (extracted: formation, leaving, expiry, self-alliance prevention)
+- [x] ScoreManager (extracted: co-builds, transfers, first-entrant, score computation)
 - [x] World generator (deterministic from seed, infinite world, terrain-based resources, mixed challenge types)
 - [x] Challenge generator (3 types: hash-preimage, optimization, pattern-match)
 - [x] Sector manager (lazy generation, 4 structure types, upgrades, dynamic build costs, configurable radius)
@@ -92,10 +71,10 @@
 - [x] Application-level Ed25519 signature verification
 - [x] Message field validation + pubkey format validation
 - [x] Cooldown system for rate-limited players
-- [x] Sender envelope verification
+- [x] Sender envelope verification (all DM types including upgrade:request)
 - [x] Per-tick invalid request tracking
 - [x] Resource balance caps (10,000 max per type)
-- [x] Alliance limits (3 max per player)
+- [x] Alliance limits (3 max per player) + self-alliance prevention
 - [x] Sector enter rate limiting (2s cooldown)
 - [x] Transfer amount validation (positive integers)
 - [x] World bounds checking (configurable MAX_EXPLORE_RADIUS)
@@ -131,18 +110,18 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 720/720 passing (39 test files)
+- Tests: 864/864 passing (47 test files)
 - Leyline SDK: built and integrated
-- Commits: 104 on master
-- Source: 21 files, ~7,600 lines
-- Tests: 38 files, ~10,700 lines
+- Commits: 110 on master
+- Source: 22 files, ~7,800 lines
+- Tests: 47 files, ~12,800 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
 2. Host failover / multi-host model
 3. Network partition handling
 4. Ledger entry ordering under concurrent writes
-5. Further refactoring of drift-host.ts (still ~2,090 lines)
+5. Further refactoring of drift-host.ts (still ~2,020 lines)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -151,4 +130,4 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
-- DmValidator and AllianceManager are self-contained, testable modules
+- DmValidator, AllianceManager, and ScoreManager are self-contained, testable modules
