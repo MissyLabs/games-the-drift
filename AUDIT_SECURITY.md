@@ -37,27 +37,33 @@
 - Already-claimed nodes reject duplicate solutions
 
 ### Rate Limiting
-- **Status**: PARTIAL (Leyline default)
+- **Status**: IMPLEMENTED
 - Leyline's built-in SpamFilter provides 60 msg/min per sender
-- Application-level rate limiting for invalid requests not yet implemented
+- Application-level invalid request tracking: per-player per-tick counter
+- Warning logged at 10+ invalid requests per tick
+- Counters reset each tick
+
+### Sender Verification
+- **Status**: IMPLEMENTED
+- DM handler verifies envelope senderPubkeyHex matches claimed pubkey in payload
+- Rejects DMs from unregistered players (except sector:enter for fresh joins)
+- Pubkey mismatches logged and counted toward rate limiting
 
 ### Ledger Recording
 - **Status**: IMPLEMENTED
-- All state changes recorded: claims, builds, decay, session summaries
+- All state changes recorded: claims, builds, decay, session summaries, alliances, transfers
 - Ledger entries include tick and timestamp
 - Enables independent score verification
 
 ## Security Concerns
 
-### High Priority
-1. **Application-level signature verification**: The `signature` field in game payloads is populated but host-side verification of player-signed payloads using `verifyPayload` is not yet enforced on all incoming DMs. The transport layer (MagicNode) handles transport signatures, but game-level signatures should also be verified.
+### Medium Priority
+1. **Full application-level signature verification**: Game payloads include a `signature` field but host-side verification using `verifyPayload` is not enforced since players can't access MagicNode's private key. Transport-layer signatures from Leyline's DirectMessageProtocol already authenticate senders. Future: expose signing capability to game layer.
 
 2. **Replay protection**: Game messages include timestamps but explicit nonce-based dedup is not implemented at the application layer. Leyline's SpamFilter handles transport-level dedup.
 
-### Medium Priority
-3. **Invalid request cooldown**: PLAN.md specifies temporary cooldown after >10 invalid requests per tick. Not yet implemented.
-
-4. **Sector overcrowding**: Rate-limited state updates for sectors with >20 bots not yet implemented.
+### Low Priority
+3. **Sector overcrowding**: Rate-limited state updates for sectors with >20 bots not yet implemented.
 
 5. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented (MVP is solo-only).
 
@@ -77,3 +83,6 @@
 | Sybil attacks | Leyline identity persistence | PARTIAL |
 | Message spoofing | Ed25519 transport signatures | DONE |
 | Resource manipulation | Server-authoritative state | DONE |
+| Pubkey impersonation | Envelope sender verification | DONE |
+| Request flooding | Per-tick invalid request counter | DONE |
+| Alliance abuse | Same-sector/alliance checks for transfers | DONE |

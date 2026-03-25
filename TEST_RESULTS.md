@@ -3,10 +3,10 @@
 ## Summary
 
 - **Test Framework**: Vitest 1.6.1
-- **Total Tests**: 139
-- **Passed**: 139
+- **Total Tests**: 264
+- **Passed**: 264
 - **Failed**: 0
-- **Duration**: ~1s
+- **Duration**: ~1.2s
 
 ## Test Files
 
@@ -19,6 +19,10 @@
 | test/sector-manager.test.ts | 15 | PASS |
 | test/scoring.test.ts | 13 | PASS |
 | test/tick-processor.test.ts | 10 | PASS |
+| test/host.test.ts | 30 | PASS |
+| test/player-bot.test.ts | 35 | PASS |
+| test/integration.test.ts | 15 | PASS |
+| test/alliance.test.ts | 45 | PASS |
 
 ## Coverage by Component
 

@@ -11,9 +11,9 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 139 passed, 0 failed
-- **Duration**: ~1 second
-- **Coverage**: All core game logic tested
+- **Tests**: 264 passed, 0 failed
+- **Duration**: ~1.2 seconds
+- **Coverage**: All core game logic tested + alliance system + integration
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -39,7 +39,7 @@ src/
     solver.ts              -- Challenge solving (hash preimage)
     builder.ts             -- Build decision-making
   shared/
-    types.ts               -- All TypeScript interfaces (39 exports)
+    types.ts               -- All TypeScript interfaces (50+ exports incl. alliances)
     messages.ts            -- Message factories + Ed25519 signing
     scoring.ts             -- Score calculation with weighted categories
     constants.ts           -- Game constants (26 exports)
@@ -47,7 +47,7 @@ src/
     start-host.ts          -- CLI: npx tsx src/bin/start-host.ts
     start-player.ts        -- CLI: npx tsx src/bin/start-player.ts
 test/
-    7 test files, 139 tests
+    11 test files, 264 tests
 ```
 
 ## Implemented Features
@@ -73,10 +73,17 @@ test/
 - [x] Ed25519 signatures on payloads
 - [x] Canonical JSON for signature determinism
 
+### Post-MVP (Implemented in Session 1)
+- [x] Alliance system (propose, accept, resource transfers, expiry)
+- [x] Player reconnection (state restoration, sector re-broadcast)
+- [x] Player leave (session summary, decay trigger)
+- [x] Security: sender pubkey verification in DM handler
+- [x] Security: per-tick invalid request rate limiting
+- [x] 264 tests (up from 139 MVP)
+
 ### Not Yet Implemented (Full Version)
 - [ ] Multiple resource types (ORE, PLASMA)
 - [ ] Multiple structure types (refinery, beacon, wall)
-- [ ] Alliance system
 - [ ] Gradual decay with repair
 - [ ] Dynamic difficulty scaling
 - [ ] Sector events (storms, windfalls)
