@@ -2,7 +2,7 @@
 
 ## Session 18 - 2026-03-25
 
-### Status: UI POLISH + BUG FIX + EDGE CASES, 2,630 TESTS
+### Status: UI CHARTS + ANIMATIONS + BUG FIX + EDGE CASES, 2,656 TESTS
 
 ### What Changed in Session 18
 
@@ -43,7 +43,13 @@
    - New players claiming the node would get "Build already in progress"
    - Fixed by cleaning up both build and craft queue entries on decay
 
-8. **Test expansion**: 2,465 → 2,630 (+165 tests across 7 new files):
+8. **Sector flash animations**:
+   - Green flash on territory:claimed events
+   - Blue flash on structure:built events
+   - Red flash on structure:decayed events
+   - CSS keyframe animations with reflow-based restart
+
+9. **Test expansion**: 2,465 → 2,656 (+191 tests across 9 new files):
    - spectator-alliance-sparkline-toast.test.ts (45): alliance links, sparklines, toasts
    - spectator-timeline-chart.test.ts (28): timeline tracking, chart rendering
    - spectator-pause-mute.test.ts (29): pause/resume, mute/unmute
@@ -51,8 +57,10 @@
    - decay-build-queue-cleanup.test.ts (4): orphaned queue fix
    - spectator-minimap.test.ts (23): minimap canvas, click navigation
    - exploration-edge-cases.test.ts (16): exhaustion, terrain, spiral, starting sectors
+   - spectator-animations.test.ts (15): CSS keyframes, flashSector, event triggers
+   - game-flow-comprehensive.test.ts (11): full game chains, competition, scoring
 
-9. **Help overlay updated** with new shortcuts: p (pause), m (mute)
+10. **Help overlay updated** with new shortcuts: p (pause), m (mute)
 
 ## Session 17 - 2026-03-25
 
@@ -301,6 +309,7 @@
 - [x] Production timeline chart (3-series SVG line chart)
 - [x] Event log pause/resume with buffering
 - [x] World overview mini-map (canvas, click-to-navigate)
+- [x] Sector flash animations (green claim, blue build, red decay)
 
 #### Player Bot (6 source files)
 - [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
@@ -364,11 +373,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 2,630/2,630 passing (140 test files)
+- Tests: 2,656/2,656 passing (142 test files)
 - Leyline SDK: built and integrated
-- Commits: 247 on main
-- Source: 32 files (29 TS + 3 client-side), ~12,200 lines
-- Tests: 140 files, ~39,200 lines
+- Commits: 252 on main
+- Source: 32 files (29 TS + 3 client-side), ~12,500 lines
+- Tests: 142 files, ~40,000 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
