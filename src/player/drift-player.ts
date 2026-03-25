@@ -21,6 +21,8 @@ import type {
   ResourceProducedPayload,
   BuildRejectedPayload,
   ChallengeAlreadyClaimedPayload,
+  AllianceProposePayload,
+  AllianceTerms,
   NodeState,
   ResourceInventory,
   GameConfig,
@@ -72,6 +74,14 @@ export class DriftPlayer {
   private readonly ownedNodes: Map<string, NodeState> = new Map();
   /** Most recent sector:state payload received from the host. */
   private currentSectorState: SectorStatePayload | null = null;
+
+  // --- Alliance state ---
+  /** Pubkey hex of players we are allied with. */
+  private readonly allies: Set<string> = new Set();
+  /** Pubkey hex of players we've already proposed to (avoid spam). */
+  private readonly proposedTo: Set<string> = new Set();
+  /** Other player pubkeys observed owning nodes in current sector. */
+  private readonly nearbyPlayers: Set<string> = new Set();
 
   // --- Loop control ---
   private running = false;
@@ -125,6 +135,15 @@ export class DriftPlayer {
         const payload = decodePayload<{ type: string }>(msg.payload);
         if (payload.type === 'world:init') {
           this.handleWorldInit(payload as unknown as WorldInitPayload);
+        } else if (payload.type === 'alliance:formed') {
+          const formed = payload as unknown as { members: string[] };
+          const myPubkey = this.node.getPublicKeyHex();
+          if (formed.members?.includes(myPubkey)) {
+            for (const m of formed.members) {
+              if (m !== myPubkey) this.allies.add(m);
+            }
+            console.log(`[DriftPlayer] Alliance formed! Allies: ${this.allies.size}`);
+          }
         }
       } catch (err) {
         console.error('[DriftPlayer] Error handling game tag message:', err);
@@ -402,6 +421,12 @@ export class DriftPlayer {
           break;
         }
 
+        case 'alliance:propose': {
+          const ap = payload as unknown as AllianceProposePayload;
+          void this.handleAllianceProposal(ap, envelope.senderPeerId, envelope.senderPubkeyHex ?? '');
+          break;
+        }
+
         default:
           break;
       }
@@ -514,7 +539,27 @@ export class DriftPlayer {
       }
     }
 
-    // --- 3. Exploration ---
+    // --- 3. Alliance negotiation ---
+    if (state !== null) {
+      // Track other players in this sector
+      this.nearbyPlayers.clear();
+      const myPubkeyForAlliance = this.node.getPublicKeyHex();
+      for (const node of state.nodes) {
+        if (node.owner && node.owner !== myPubkeyForAlliance) {
+          this.nearbyPlayers.add(node.owner);
+        }
+      }
+
+      // Propose alliance to co-located players we haven't proposed to yet
+      for (const otherPubkey of this.nearbyPlayers) {
+        if (!this.allies.has(otherPubkey) && !this.proposedTo.has(otherPubkey)) {
+          await this.proposeAlliance(otherPubkey);
+          break; // One proposal per action cycle
+        }
+      }
+    }
+
+    // --- 4. Exploration ---
     if (state !== null) {
       const unclaimedWithChallenge = state.nodes.filter(
         (n) => n.owner === null && n.challenge !== null,
@@ -530,5 +575,99 @@ export class DriftPlayer {
         }
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private: alliance management
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Handle an incoming alliance proposal from another player.
+   * Auto-accepts proposals from players in the same sector.
+   */
+  private async handleAllianceProposal(
+    proposal: AllianceProposePayload,
+    senderPeerId: string,
+    senderPubkey: string,
+  ): Promise<void> {
+    // Already allied — ignore
+    if (this.allies.has(senderPubkey)) return;
+
+    console.log(
+      `[DriftPlayer] Alliance proposal from ${senderPubkey.slice(0, 16)}...: "${proposal.allianceName}"`,
+    );
+
+    // Auto-accept: we accept all proposals from nearby players
+    this.allies.add(senderPubkey);
+
+    const myPubkey = this.node.getPublicKeyHex();
+    const acceptPayload = {
+      type: 'alliance:accept' as const,
+      allianceName: proposal.allianceName,
+      proposerPubkeyHex: senderPubkey,
+      accepterPubkeyHex: myPubkey,
+      terms: proposal.terms,
+      timestamp: Date.now(),
+      signature: '',
+    };
+
+    // Send acceptance to host for ledger recording
+    if (this.hostPeerId) {
+      await this.node.sendDirect(
+        this.hostPeerId,
+        encodePayload(acceptPayload),
+        this.hostPubkeyHex ?? undefined,
+      );
+    }
+
+    console.log(`[DriftPlayer] Alliance accepted with ${senderPubkey.slice(0, 16)}...`);
+  }
+
+  /**
+   * Propose an alliance to another player seen in the current sector.
+   */
+  private async proposeAlliance(targetPubkey: string): Promise<void> {
+    this.proposedTo.add(targetPubkey);
+
+    const myPubkey = this.node.getPublicKeyHex();
+    const terms: AllianceTerms = {
+      resourceSharing: true,
+      coBuildEnabled: true,
+      mutualDefense: true,
+      duration: 50, // 50 ticks
+    };
+
+    const proposal: AllianceProposePayload = {
+      type: 'alliance:propose',
+      allianceName: `Alliance-${myPubkey.slice(0, 6)}-${targetPubkey.slice(0, 6)}`,
+      terms,
+      proposerPubkeyHex: myPubkey,
+      timestamp: Date.now(),
+      signature: '',
+    };
+
+    // Alliance proposals go directly to the other player via DM
+    // We need their peerId — use their pubkey as the peerId fallback
+    // since MagicNode sendDirect can route by pubkey
+    try {
+      await this.node.sendDirect(
+        targetPubkey, // Use pubkey as peer identifier
+        encodePayload(proposal),
+        targetPubkey,
+      );
+      console.log(
+        `[DriftPlayer] Alliance proposed to ${targetPubkey.slice(0, 16)}...`,
+      );
+    } catch {
+      // Target may not be reachable directly — that's fine
+      console.log(
+        `[DriftPlayer] Could not reach ${targetPubkey.slice(0, 16)}... for alliance proposal`,
+      );
+    }
+  }
+
+  /** Get current allies. */
+  getAllies(): Set<string> {
+    return this.allies;
   }
 }
