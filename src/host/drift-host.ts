@@ -255,6 +255,10 @@ export class DriftHost {
             payload as unknown as PlayerJoinPayload,
             msg,
           );
+        } else if (payload.type === 'player:leave') {
+          void this.handlePlayerLeave(
+            payload as unknown as { type: string; playerPubkeyHex: string },
+          );
         }
       } catch (err) {
         console.error('[DriftHost] Error handling game tag message:', err);
@@ -434,10 +438,26 @@ export class DriftHost {
   ): Promise<void> {
     const pubkey = payload.playerPubkeyHex;
 
+    // Handle reconnection: update peerId, reset last seen tick
     if (this.players.has(pubkey)) {
+      const existing = this.players.get(pubkey)!;
+      existing.peerId = payload.playerPeerId;
+      existing.lastSeenTick = this.currentTick;
       console.log(
-        `[DriftHost] Player ${pubkey.slice(0, 16)}... already joined`,
+        `[DriftHost] Player reconnected: ${pubkey.slice(0, 16)}... ` +
+          `(inventory: ${JSON.stringify(existing.inventory)}, ` +
+          `nodes: ${existing.nodesOwned.size})`,
       );
+
+      // Re-trust and re-send world state
+      await this.node.allowAgent(pubkey);
+      await this.broadcastWorldInit();
+
+      // Re-send sector states for sectors the player was in
+      for (const sectorKey of existing.subscribedSectors) {
+        const [x, y] = sectorKey.split(',').map(Number);
+        await this.broadcastSectorState({ x, y });
+      }
       return;
     }
 
@@ -466,6 +486,33 @@ export class DriftHost {
 
     // Publish the join to spectators.
     await this.spectator.playerJoined(pubkey, this.currentTick);
+  }
+
+  /**
+   * Handle a player leaving the game. Writes a session summary and removes
+   * the player. Structures will eventually decay.
+   */
+  private async handlePlayerLeave(
+    payload: { type: string; playerPubkeyHex: string },
+  ): Promise<void> {
+    const pubkey = payload.playerPubkeyHex;
+    const player = this.players.get(pubkey);
+    if (!player) return;
+
+    // Write session summary before removing
+    await this.writeSessionSummary(pubkey, player);
+
+    // Clear subscribed sectors (structures will decay via tick processing)
+    player.subscribedSectors.clear();
+    player.lastSeenTick = 0; // Will trigger decay on next threshold check
+
+    console.log(`[DriftHost] Player left: ${pubkey.slice(0, 16)}...`);
+
+    // Publish spectator event
+    const score = this.getPlayerScore(pubkey);
+    if (score) {
+      await this.spectator.playerLeft(pubkey, this.currentTick, score);
+    }
   }
 
   // -------------------------------------------------------------------------
