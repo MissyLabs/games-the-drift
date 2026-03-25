@@ -267,6 +267,24 @@
 - Tampering detection: verified in tests (tampered destination field invalidates signature)
 - No resource cost bypass: teleportation doesn't skip sector entry scoring
 
+### Snapshot Validation (Session 17)
+- **Status**: IMPLEMENTED
+- StatePersistence.validateSnapshot() checks structural integrity before restore
+- Validates: seed (non-empty string), currentTick (non-negative integer), timestamp (positive)
+- Validates: sectors array with key, coords (numeric x/y), nodes array, terrain string
+- Validates: players array with pubkeyHex (64-char hex), peerId, inventory (object), subscribedSectors
+- Validates: alliances array with id, name, members array
+- Validates: buildQueue entries with nodeId, sectorKey, structureType, builderPubkey, ticksRemaining
+- load() returns null for invalid snapshots instead of crashing on malformed data
+- Prevents host crash from corrupted or tampered snapshot files
+
+### HTTP Security Headers (Session 17)
+- **Status**: IMPLEMENTED
+- `X-Content-Type-Options: nosniff` prevents MIME type sniffing attacks
+- `X-Frame-Options: SAMEORIGIN` prevents clickjacking via iframe embedding
+- `Cache-Control: no-cache` for HTML (fresh on every request)
+- `Cache-Control: public, max-age=300` for static assets (CSS/JS cached 5 min)
+
 ## Security Concerns
 
 ### Low Priority
@@ -313,3 +331,6 @@
 | Uncaught async errors | unhandledRejection handlers in entry points | DONE |
 | Signal handler crashes | try/catch in SIGINT/SIGTERM handlers | DONE |
 | Silent save failures | StatePersistence.save() returns boolean | DONE |
+| Corrupted snapshot restore | validateSnapshot() rejects malformed snapshots | DONE |
+| Path traversal (URL-encoded) | decodeURIComponent + publicDir containment | DONE |
+| Missing security headers | X-Content-Type-Options, X-Frame-Options | DONE |

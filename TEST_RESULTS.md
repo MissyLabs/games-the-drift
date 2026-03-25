@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 2,097
-- **Passing**: 2,097
+- **Total Tests**: 2,353
+- **Passing**: 2,353
 - **Failing**: 0
-- **Test Files**: 123
-- **Duration**: ~23 seconds
-- **Last Run**: Session 16
+- **Test Files**: 129
+- **Duration**: ~24 seconds
+- **Last Run**: Session 17
 
 ## Test Files
 
@@ -110,6 +110,12 @@
 | spectator-ui-polish.test.ts | 20 | Color legend, event filters, tooltips, teleport event |
 | teleport-dm-handler.test.ts | 9 | Full teleport dispatch flow, cooldown, alliance, validation |
 | teleport-edge-cases.test.ts | 10 | Level 2+ teleporters, signatures, tampering, edge IDs |
+| spectator-zoom-controls.test.ts | 15 | HTML/CSS/JS zoom controls |
+| teleport-integration.test.ts | 5 | End-to-end flows, chain teleport, alliance teleport |
+| sector-manager-comprehensive.test.ts | 43 | SectorManager: lazy gen, build queue, teleporters, bounds |
+| snapshot-validation.test.ts | 29 | StatePersistence validateSnapshot, load rejection, roundtrip |
+| spectator-ui-quality-filter.test.ts | 20 | Connection quality indicator, bot filter, event tagging |
+| host-robustness.test.ts | 71 | Constructor, stats, managers, validators, cleanup |
 
 ## Test Categories
 
@@ -193,7 +199,7 @@
 - Logic-puzzle: byte constraint satisfaction, 0xC0 mask, collision prevention
 - State persistence: save return value, advanced error paths
 
-### Spectator Web UI Tests (~62)
+### Spectator Web UI Tests (~97)
 - SpectatorServer HTTP file serving and MIME types
 - WebSocket snapshot delivery on connect
 - WebSocket event and tick relay
@@ -206,6 +212,26 @@
 - Client-side UI structure validation
 - SpectatorPublisher onEvent bridge
 - CLI argument parsing
+- Connection quality indicator (tick timing, green/yellow/red)
+- Bot filter dropdown (filtering, event tagging, compose with category)
+- Zoom controls (in/out/reset, scale range, percentage display)
+
+### Robustness Tests (~71)
+- DriftHost constructor with default and custom options
+- HostStats shape and initial values
+- SectorManager lazy generation, build queue, teleporter queries
+- PlayerManager lifecycle: join, leave, disconnect, reconnect, sector enter
+- PlayerManager rate limiting: join cooldown, overcrowding, cleanup
+- DmValidator pipeline: dedup, timestamp, cooldown, signature
+- AllianceManager: formation, limits, expiry, self-alliance prevention
+- ScoreManager: co-builds, transfers, first-entrant, cleanup
+
+### Snapshot Validation Tests (~29)
+- Valid/invalid snapshot structural checks
+- Missing/malformed fields rejection (seed, tick, timestamp, sectors, players, alliances, buildQueue)
+- Pubkey format validation (64-char hex)
+- load() returns null for invalid snapshots
+- getSnapshotPath() correctness
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors
