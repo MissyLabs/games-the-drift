@@ -94,14 +94,18 @@
 - [x] Spectator leaderboard with ranked scores
 - [x] Multiple challenge types (hash-preimage, optimization, pattern-match)
 - [x] Crafting chain system (4 recipes, level-gated, timed completion)
+- [x] Player bot auto-reconnect with exponential backoff
+- [x] Crafting spectator events (craft:completed, player:disconnected)
+- [x] Craft queue persistence in state snapshots
+- [x] Challenge solvability verified end-to-end for all types
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 500/500 passing (22 test files)
+- Tests: 509/509 passing (23 test files)
 - Leyline SDK: built and integrated
-- Commits: 48 on master
-- Source: 17 files, ~6,200 lines
-- Tests: 22 files, ~7,300 lines
+- Commits: 53 on master
+- Source: 17 files, ~6,435 lines
+- Tests: 23 files, ~7,514 lines
 
 ### Remaining Work for Future Sessions
 1. Infinite world (beyond 3x3 grid)
@@ -109,11 +113,9 @@
 3. Performance profiling under load
 4. End-to-end network integration test (multi-process)
 5. Host failover / multi-host model
-6. Additional spectator events for crafting
-7. Crafting queue persistence in state snapshots
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
 - Leyline SDK in ./leyline/ (already built)
-- 48 commits on master branch
+- 53 commits on master branch
 - State persistence snapshots saved to data directory
