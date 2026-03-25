@@ -32,6 +32,12 @@ export const TICK_INTERVAL = 60_000;
  */
 export const DECAY_THRESHOLD = 5;
 
+/** Health lost per tick while structure is decaying (owner absent past threshold). */
+export const DECAY_HEALTH_PER_TICK = 20;
+
+/** Health recovered per tick while owner is present (repair). */
+export const REPAIR_HEALTH_PER_TICK = 5;
+
 // ---------------------------------------------------------------------------
 // Structures
 // ---------------------------------------------------------------------------

@@ -161,23 +161,30 @@ describe('TickProcessor resource production', () => {
 // ---------------------------------------------------------------------------
 
 describe('TickProcessor decay', () => {
-  it(`destroys structures after ${DECAY_THRESHOLD} consecutive ticks absent`, () => {
+  it(`gradually decays structures when owner is absent past threshold`, () => {
     const ctx = makeContext();
     const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
 
     // Remove the sector subscription so the player is considered absent
     ctx.players.get(PUBKEY_A)!.subscribedSectors.clear();
-    // lastSeenTick is 0; set currentTick high enough to trigger decay
-    const absentTick = DECAY_THRESHOLD + 1;
 
     const node = ctx.sectorManager.findNode(nodeId)!.node;
     node.structures.push({ type: 'extractor', level: 1, health: 100, buildProgress: 100 });
 
-    const result = ctx.processor.processTick(absentTick);
+    // First tick past threshold: health reduces but structure survives
+    const absentTick = DECAY_THRESHOLD + 1;
+    let result = ctx.processor.processTick(absentTick);
+    expect(node.structures[0].health).toBeLessThan(100);
+    expect(node.structures.length).toBe(1); // Not yet destroyed
+    expect(result.decayedNodes).toHaveLength(0);
 
-    expect(result.decayedNodes).toHaveLength(1);
-    expect(result.decayedNodes[0].nodeId).toBe(nodeId);
-    // Structures and owner should be cleared
+    // Keep ticking until structure is destroyed (health reaches 0)
+    // 100 HP / 20 per tick = 5 ticks to destroy
+    for (let i = 2; i <= 5; i++) {
+      result = ctx.processor.processTick(absentTick + i);
+    }
+
+    expect(result.decayedNodes.length).toBeGreaterThanOrEqual(1);
     expect(node.structures).toHaveLength(0);
     expect(node.owner).toBeNull();
   });

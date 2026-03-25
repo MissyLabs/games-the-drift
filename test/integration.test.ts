@@ -221,17 +221,18 @@ describe('Integration: Full Game Flow', () => {
     expect(score.overall).toBeGreaterThan(0);
 
     // ------------------------------------------------------------------
-    // Step 10: Simulate decay — remove player from sector, tick past threshold
+    // Step 10: Simulate gradual decay — remove player from sector, tick past threshold
     // ------------------------------------------------------------------
     player.subscribedSectors.clear();
-    // lastSeenTick is already 0, so ticking past DECAY_THRESHOLD triggers decay
-    const decayTick = ctx.processor.processTick(DECAY_THRESHOLD + 1);
+    // lastSeenTick is already 0, so ticking past DECAY_THRESHOLD starts decay
+    // With gradual decay (20 HP/tick), need multiple ticks to fully destroy
+    let decayTick;
+    for (let i = 0; i <= 10; i++) {
+      decayTick = ctx.processor.processTick(DECAY_THRESHOLD + 1 + i);
+      if (claimedNode.structures.length === 0) break;
+    }
 
-    expect(decayTick.decayedNodes.length).toBeGreaterThanOrEqual(1);
-    const decayed = decayTick.decayedNodes.find(d => d.nodeId === node.nodeId);
-    expect(decayed).toBeDefined();
-
-    // Node should be released and structures removed
+    // Node should eventually be released and structures removed
     expect(claimedNode.structures).toHaveLength(0);
     expect(claimedNode.owner).toBeNull();
   });
@@ -402,18 +403,23 @@ describe('Integration: Full Game Flow', () => {
     expect(resultBeforeDecay.decayedNodes.find(d => d.nodeId === node.nodeId)).toBeUndefined();
     expect(claimedNode.owner).toBe(PUBKEY_A);
 
-    // Tick at exactly the threshold — decay fires
-    const resultAtDecay = ctx.processor.processTick(DECAY_THRESHOLD);
-    const decayEvent = resultAtDecay.decayedNodes.find(d => d.nodeId === node.nodeId);
-    expect(decayEvent).toBeDefined();
-    expect(decayEvent!.owner).toBe(PUBKEY_A);
+    // Tick at threshold — gradual decay starts (health reduces, not instant destroy)
+    let resultAtDecay = ctx.processor.processTick(DECAY_THRESHOLD);
+    // Structure health should decrease but may not be fully destroyed yet
+    expect(claimedNode.structures[0]?.health ?? 0).toBeLessThan(100);
 
-    // Structures are destroyed and the node is unclaimed
+    // Keep ticking until fully decayed (100 HP / 20 per tick = 5 more ticks)
+    for (let i = 1; i <= 10; i++) {
+      resultAtDecay = ctx.processor.processTick(DECAY_THRESHOLD + i);
+      if (claimedNode.structures.length === 0) break;
+    }
+
+    // Now structures should be destroyed and node unclaimed
     expect(claimedNode.structures).toHaveLength(0);
     expect(claimedNode.owner).toBeNull();
 
     // Production for the absent player stops
-    const tickAfterDecay = ctx.processor.processTick(DECAY_THRESHOLD + 1);
+    const tickAfterDecay = ctx.processor.processTick(DECAY_THRESHOLD + 20);
     // Player has no remaining owned nodes so no production entry expected
     expect(tickAfterDecay.resourcesProduced.has(PUBKEY_A)).toBe(false);
   });
