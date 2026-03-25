@@ -1,0 +1,234 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { TickProcessor } from '../src/host/tick-processor.js';
+import { SectorManager } from '../src/host/sector-manager.js';
+import { generateWorld } from '../src/host/world-generator.js';
+import type { PlayerState, ResourceInventory } from '../src/shared/types.js';
+import { DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE } from '../src/shared/constants.js';
+
+// ---------------------------------------------------------------------------
+// Constants used across tests
+// ---------------------------------------------------------------------------
+
+const TEST_SEED = 'cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe';
+const PUBKEY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const PUBKEY_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function createTestPlayer(pubkey: string, sectors: string[] = []): PlayerState {
+  return {
+    pubkeyHex: pubkey,
+    peerId: 'peer-' + pubkey,
+    inventory: { CRYSTAL: 0 },
+    subscribedSectors: new Set(sectors),
+    lastSeenTick: 0,
+    joinedTick: 0,
+    sectorsExplored: new Set(sectors),
+    nodesOwned: new Set(),
+  };
+}
+
+interface TestContext {
+  sectorManager: SectorManager;
+  players: Map<string, PlayerState>;
+  processor: TickProcessor;
+}
+
+function makeContext(): TestContext {
+  const sectorManager = new SectorManager(generateWorld(TEST_SEED));
+  const players = new Map<string, PlayerState>();
+  const processor = new TickProcessor(sectorManager, players);
+  return { sectorManager, players, processor };
+}
+
+/**
+ * Claim a node for a player and register the player in the players map.
+ * Returns the nodeId that was claimed.
+ */
+function claimNodeForPlayer(
+  ctx: TestContext,
+  pubkey: string,
+  sectorKey: string,
+  nodeIndex: number = 0,
+): string {
+  const sector = ctx.sectorManager.getSectorByKey(sectorKey)!;
+  const nodeId = sector.nodes[nodeIndex].nodeId;
+  ctx.sectorManager.claimNode(nodeId, pubkey);
+
+  if (!ctx.players.has(pubkey)) {
+    // Subscribe the player to the sector so they are considered present by default
+    const player = createTestPlayer(pubkey, [sectorKey]);
+    ctx.players.set(pubkey, player);
+  }
+  ctx.players.get(pubkey)!.nodesOwned.add(nodeId);
+
+  return nodeId;
+}
+
+// ---------------------------------------------------------------------------
+// Resource production
+// ---------------------------------------------------------------------------
+
+describe('TickProcessor resource production', () => {
+  it('produces CRYSTAL for a player who owns a node', () => {
+    const ctx = makeContext();
+    claimNodeForPlayer(ctx, PUBKEY_A, '0,0');
+
+    const result = ctx.processor.processTick(1);
+
+    expect(result.resourcesProduced.has(PUBKEY_A)).toBe(true);
+    const produced = result.resourcesProduced.get(PUBKEY_A)!;
+    expect(produced.resources['CRYSTAL']).toBeGreaterThan(0);
+  });
+
+  it('production amount reflects the node base production rate', () => {
+    const ctx = makeContext();
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+
+    const result = ctx.processor.processTick(1);
+
+    const node = ctx.sectorManager.findNode(nodeId)!.node;
+    const produced = result.resourcesProduced.get(PUBKEY_A)!;
+    // With no extractor, total production should equal the node's productionRate
+    expect(produced.resources['CRYSTAL']).toBe(node.productionRate);
+  });
+
+  it('a completed extractor structure increases production by EXTRACTOR_PRODUCTION_RATE', () => {
+    const ctx = makeContext();
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+
+    // Directly inject a completed extractor onto the node
+    const node = ctx.sectorManager.findNode(nodeId)!.node;
+    const baseRate = node.productionRate;
+    node.structures.push({ type: 'extractor', level: 1, health: 100, buildProgress: 100 });
+
+    const result = ctx.processor.processTick(1);
+
+    const produced = result.resourcesProduced.get(PUBKEY_A)!;
+    expect(produced.resources['CRYSTAL']).toBe(baseRate + EXTRACTOR_PRODUCTION_RATE);
+  });
+
+  it('updates the player inventory with produced resources', () => {
+    const ctx = makeContext();
+    claimNodeForPlayer(ctx, PUBKEY_A, '0,0');
+
+    ctx.processor.processTick(1);
+
+    const player = ctx.players.get(PUBKEY_A)!;
+    expect(player.inventory['CRYSTAL']).toBeGreaterThan(0);
+  });
+
+  it('does not produce resources for a player with no owned nodes', () => {
+    const ctx = makeContext();
+    const player = createTestPlayer(PUBKEY_A, ['0,0']);
+    ctx.players.set(PUBKEY_A, player);
+
+    const result = ctx.processor.processTick(1);
+
+    expect(result.resourcesProduced.has(PUBKEY_A)).toBe(false);
+    expect(player.inventory['CRYSTAL']).toBe(0);
+  });
+
+  it('accumulates resources across multiple owned nodes', () => {
+    const ctx = makeContext();
+    // Claim two nodes in different sectors for the same player
+    const nodeId0 = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+    // Add the second sector subscription before claiming
+    ctx.players.get(PUBKEY_A)!.subscribedSectors.add('1,0');
+    ctx.players.get(PUBKEY_A)!.sectorsExplored.add('1,0');
+    const nodeId1 = claimNodeForPlayer(ctx, PUBKEY_A, '1,0', 0);
+
+    const node0 = ctx.sectorManager.findNode(nodeId0)!.node;
+    const node1 = ctx.sectorManager.findNode(nodeId1)!.node;
+    const expectedTotal = node0.productionRate + node1.productionRate;
+
+    const result = ctx.processor.processTick(1);
+
+    const produced = result.resourcesProduced.get(PUBKEY_A)!;
+    expect(produced.resources['CRYSTAL']).toBe(expectedTotal);
+    expect(produced.details).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Decay
+// ---------------------------------------------------------------------------
+
+describe('TickProcessor decay', () => {
+  it(`destroys structures after ${DECAY_THRESHOLD} consecutive ticks absent`, () => {
+    const ctx = makeContext();
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+
+    // Remove the sector subscription so the player is considered absent
+    ctx.players.get(PUBKEY_A)!.subscribedSectors.clear();
+    // lastSeenTick is 0; set currentTick high enough to trigger decay
+    const absentTick = DECAY_THRESHOLD + 1;
+
+    const node = ctx.sectorManager.findNode(nodeId)!.node;
+    node.structures.push({ type: 'extractor', level: 1, health: 100, buildProgress: 100 });
+
+    const result = ctx.processor.processTick(absentTick);
+
+    expect(result.decayedNodes).toHaveLength(1);
+    expect(result.decayedNodes[0].nodeId).toBe(nodeId);
+    // Structures and owner should be cleared
+    expect(node.structures).toHaveLength(0);
+    expect(node.owner).toBeNull();
+  });
+
+  it('does not decay structures when the owner is present in the sector', () => {
+    const ctx = makeContext();
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+
+    const node = ctx.sectorManager.findNode(nodeId)!.node;
+    node.structures.push({ type: 'extractor', level: 1, health: 100, buildProgress: 100 });
+
+    // Player is subscribed to the sector (present) — set up in claimNodeForPlayer
+    const absentTick = DECAY_THRESHOLD + 1;
+    const result = ctx.processor.processTick(absentTick);
+
+    expect(result.decayedNodes).toHaveLength(0);
+    expect(node.structures).toHaveLength(1);
+    expect(node.owner).toBe(PUBKEY_A);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Build progress
+// ---------------------------------------------------------------------------
+
+describe('TickProcessor build progress', () => {
+  it('advances build progress each tick via processBuildTick delegation', () => {
+    const ctx = makeContext();
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+
+    // Start a build through SectorManager so the queue is populated
+    ctx.sectorManager.startBuild(nodeId, PUBKEY_A);
+
+    ctx.processor.processTick(1);
+
+    const node = ctx.sectorManager.findNode(nodeId)!.node;
+    const structure = node.structures[0];
+    expect(structure.buildProgress).toBeGreaterThan(0);
+  });
+
+  it('reports completed builds in TickResult', () => {
+    const ctx = makeContext();
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+    ctx.sectorManager.startBuild(nodeId, PUBKEY_A);
+
+    let result: ReturnType<typeof ctx.processor.processTick> | undefined;
+    // Drive enough ticks to complete the build (EXTRACTOR_BUILD_TICKS via
+    // processTick — each call delegates one processBuildTick internally)
+    for (let tick = 1; tick <= 3; tick++) {
+      result = ctx.processor.processTick(tick);
+    }
+
+    expect(result!.completedBuilds.length).toBeGreaterThanOrEqual(1);
+    const build = result!.completedBuilds.find(b => b.nodeId === nodeId);
+    expect(build).toBeDefined();
+    expect(build!.builder).toBe(PUBKEY_A);
+  });
+});
