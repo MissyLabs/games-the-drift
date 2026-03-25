@@ -31,7 +31,7 @@
    - Position collision prevention (no conflicting constraints)
    - Distribution: 50% hash-preimage, 22% optimization, 15% pattern-match, 13% logic-puzzle
 
-7. **Test expansion**: 1,804 → 1,906 tests (+102) across 9 new test files:
+7. **Test expansion**: 1,804 → 1,935 tests (+131) across 11 new test files:
    - teleporter.test.ts (20): build costs, SectorManager, upgrades, Builder decisions, constants
    - state-persistence-advanced.test.ts (8): save return value, load edge cases, roundtrip
    - teleporter-decay.test.ts (5): decay, wall resistance, destruction, production, build queue
@@ -41,6 +41,13 @@
    - logic-puzzle-integration.test.ts (11): generation, solvability, constraint validation
    - world-init-features.test.ts (7): 5 structures, 4 challenges, resources, terrain
    - host-world-init.test.ts (8): pre-start stats, constructor defaults, multiple instances
+   - challenge-type-edge-cases.test.ts (24): all 4 types boundary conditions, cross-verification
+   - empty-pattern-guard.test.ts (5): empty pattern infinite loop guard
+
+8. **Bug fixes**:
+   - Fixed infinite loop in countPatternOccurrences with empty pattern string
+   - Fixed logic-puzzle constraint position collision (same position = unsolvable)
+   - Replaced Math.random() with deterministic index in explorer fallback
 
 ### What Changed in Session 13
 
@@ -79,7 +86,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 1,906 tests, all passing (~20s)
+- [x] 1,935 tests, all passing (~21s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -165,11 +172,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 1,906/1,906 passing (106 test files)
+- Tests: 1,935/1,935 passing (108 test files)
 - Leyline SDK: built and integrated
-- Commits: 190 on master
-- Source: 29 files, ~8,700 lines
-- Tests: 106 files, ~30,400 lines
+- Commits: 192 on master
+- Source: 27 files, ~8,493 lines
+- Tests: 108 files, ~30,105 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
