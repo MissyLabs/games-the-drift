@@ -3,10 +3,13 @@
 ## Covered Edge Cases
 
 ### World Generation
-- **Grid boundaries**: Adjacent sectors clipped to grid bounds (corners have 2, edges have 3, center have 4)
-- **Empty grid**: Handled by GRID_SIZE constant
-- **Production rate bounds**: Validated to be 1-3 range
+- **Infinite world**: Sectors generated on-demand beyond initial 3x3 grid
+- **Lazy generation**: SectorManager materialises sectors when first accessed
+- **Bounds checking**: MAX_EXPLORE_RADIUS (50) prevents unbounded generation
+- **Out-of-bounds rejection**: Sectors beyond radius return undefined
 - **Determinism across calls**: Same seed + same parameters = identical output
+- **On-demand matches initial**: generateSector matches generateWorld for same coords
+- **Production rate bounds**: Validated to be 1-3 range
 
 ### Challenge System
 - **Zero difficulty**: hasLeadingZeroBits with 0 bits always returns true
@@ -69,15 +72,19 @@
 - **3 players in one sector**: All can claim separate nodes
 
 ### Resource Inventory
-- **Very large values**: Handles values near MAX_SAFE_INTEGER
-- **Zero resources**: All types start at 0
+- **Balance cap**: Resources capped at MAX_RESOURCE_BALANCE (10,000)
+- **Production cap**: Tick production doesn't overflow the cap
+- **Crafting output cap**: Craft completion respects the cap
 - **Transfer validation**: Cannot transfer more than available
+- **Transfer amount validation**: Must be positive integers
+- **Zero resources**: All types start at 0
 
 ### State Persistence
 - **Player deserialization**: Sets (subscribedSectors, sectorsExplored, nodesOwned) restored correctly
 - **Inventory preservation**: Resource balances survive serialization roundtrip
 - **Alliance roundtrip**: Terms, members, expiry preserved
 - **Build queue roundtrip**: Structure type, ticks, costs preserved
+- **Dynamic sector persistence**: Lazily generated sectors saved and restored
 - **Empty state**: Empty sectors/players/alliances roundtrip correctly
 - **Overwrite**: Second save replaces first
 
@@ -119,7 +126,8 @@
 - **Wire encoding**: Special characters, invalid UTF-8, truncated JSON
 
 ### Spectator Feed
-- **All event types**: 16 event types verified with correct payloads
+- **All event types**: 17 event types verified with correct payloads
+- **sector:discovered**: Emitted on first-time sector entry with terrain and count
 - **Broadcast failure**: Errors caught and logged, not thrown
 
 ### Challenge Types (Session 4)
@@ -171,8 +179,13 @@
 - Network partition and reconciliation
 - Host failover (multi-host model)
 
+### Anti-Cheat (Session 5)
+- **Alliance limit**: Max 3 alliances per player enforced
+- **Sector rate limiting**: 2-second cooldown between sector:enter messages
+- **SectorManager without seed**: No lazy generation without seed
+- **Malformed sector keys**: getSectorByKey handles invalid key formats
+
 ### Game Logic
-- Resource overflow at arithmetic limits
 - Rapid join/leave cycling (reconnect spam)
 - Sector overcrowding (>20 bots per sector)
 - Very long game sessions (thousands of ticks)

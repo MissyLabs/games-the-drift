@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (500 tests)
+- [x] Tests passing (547 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -56,7 +56,7 @@
 
 ## Spectator Enrichment (Session 3)
 
-- [x] 16 total spectator event types
+- [x] 17 total spectator event types (16 from Session 3, +1 from Session 5)
 - [x] game:started / game:stopped lifecycle events
 - [x] player:reconnected event
 - [x] resource:transferred event
@@ -88,6 +88,23 @@
 - [x] Player state preservation across disconnects
 - [x] Seamless reconnect with inventory/nodes intact
 
+## Session 5 Features
+
+### Infinite World
+- [x] Dynamic sector generation beyond initial 3x3 grid
+- [x] Lazy sector materialisation from world seed on-demand
+- [x] MAX_EXPLORE_RADIUS (50) bounds checking
+- [x] Explorer spiral navigation for infinite world
+- [x] State persistence saves/restores dynamic sectors
+- [x] sector:discovered spectator event
+
+### Anti-Cheat Hardening
+- [x] Resource balance caps at MAX_RESOURCE_BALANCE (10,000)
+- [x] Alliance limit per player (3 max)
+- [x] Sector enter rate limiting (2s cooldown)
+- [x] Transfer amount validation (positive integers only)
+- [x] Out-of-bounds sector rejection
+
 ## How to Run
 
 ```bash
@@ -97,7 +114,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (500 tests, ~1.8s)
+# Run tests (547 tests, ~17s)
 npm test
 
 # Start a game host

@@ -112,7 +112,7 @@
 |-----|-----------|---------|
 | `game:drift` | Bidirectional | Host announcements, player joins |
 | `game:drift/sector:{x},{y}` | Host -> Players | Sector state, claims, builds |
-| `game:drift/spectate` | Host -> Spectators | 16 event types |
+| `game:drift/spectate` | Host -> Spectators | 17 event types |
 
 ## Service Discovery
 
@@ -144,5 +144,7 @@
 - Build flow: player request -> encrypted DM -> host validate -> broadcast
 - Craft flow: player request -> encrypted DM -> host validate -> tick completion -> broadcast
 - Resource flow: host tick -> DM per player -> inventory update
-- Spectator flow: host tick -> spectate tag broadcast (16 event types)
+- Spectator flow: host tick -> spectate tag broadcast (17 event types)
 - Reconnection flow: player re-join -> trust re-grant -> state re-send -> spectator notified
+- Sector discovery flow: player enters new sector -> lazy generation -> sector:discovered spectator event
+- Bounds checking: sector:enter for out-of-bounds coordinates rejected with warning

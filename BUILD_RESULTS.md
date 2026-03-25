@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 500 passed, 0 failed
-- **Test Files**: 22
-- **Duration**: ~1.8 seconds
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect
+- **Tests**: 547 passed, 0 failed
+- **Test Files**: 26
+- **Duration**: ~17 seconds (includes 16s challenge solvability)
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,91 +26,64 @@
 ## Architecture Summary
 
 ```
-src/ (17 files, ~6,200 lines)
+src/ (17 files, ~6,624 lines)
   host/
     drift-host.ts          -- Main host bot (MagicNode composition, 1800+ lines)
-    world-generator.ts     -- Deterministic world gen, mixed challenge types
+    world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
     challenge-generator.ts -- 3 challenge types + unified solver/verifier
-    sector-manager.ts      -- Sector/node state, build queue, 4 structure types
+    sector-manager.ts      -- Lazy sector generation, build queue, 4 structure types
     tick-processor.ts      -- Per-tick: resources, decay, builds, crafting, events
-    spectator-publisher.ts -- 16 event types including game phase events
+    spectator-publisher.ts -- 17 event types including sector discovery
     state-persistence.ts   -- Crash recovery via JSON snapshots
   player/
     drift-player.ts        -- Autonomous player bot with alliance + crafting
-    explorer.ts            -- Sector navigation strategy
-    solver.ts              -- Multi-type challenge solving
-    builder.ts             -- Build + upgrade + crafting strategy
+    explorer.ts            -- Infinite world spiral exploration strategy
+    solver.ts              -- Multi-type challenge solver
+    builder.ts             -- Multi-structure + upgrade + crafting strategy
   shared/
-    types.ts               -- All TypeScript interfaces (65+ exports)
-    messages.ts            -- Message factories + Ed25519 signing + validation
-    scoring.ts             -- Score calculation with cooperation formula
-    constants.ts           -- Game constants + crafting recipes (50+ exports)
+    types.ts               -- 65+ type exports
+    messages.ts            -- Ed25519 signing, canonical JSON, wire format
+    scoring.ts             -- Weighted territory/exploration/cooperation scoring
+    constants.ts           -- 55+ game constants including anti-cheat limits
   bin/
-    start-host.ts          -- CLI: npx tsx src/bin/start-host.ts
-    start-player.ts        -- CLI: npx tsx src/bin/start-player.ts
-test/ (22 files, ~7,300 lines)
-    500 tests across 22 test files
+    start-host.ts          -- CLI host entry point
+    start-player.ts        -- CLI player entry point
+
+test/ (26 files, ~7,997 lines)
 ```
 
-## Implemented Features
+## Feature Summary
 
-### MVP Complete
-- [x] 3x3 sector grid (9 sectors) centered on origin
-- [x] Single resource type: CRYSTAL
-- [x] One challenge type: SHA-256 hash preimage
-- [x] One structure type: extractor
-- [x] Decay: 5 ticks absent = structures destroyed
-- [x] Tick loop at configurable interval (default 60s)
-- [x] Deterministic world generation from seed
-- [x] Challenge verification (leading zero bits)
-- [x] Resource production per tick
-- [x] Structure building with resource costs and multi-tick construction
-- [x] Spectator feed on game:drift/spectate
-- [x] Shared ledger recording (claims, builds, decay, summaries)
-- [x] Service discovery registration
-- [x] Trust policy (deny-first, open tags for lobby)
-- [x] Encrypted DMs for solutions and builds
-- [x] Autonomous player bot (explore, solve, claim, build)
-- [x] Solo play (single bot is meaningful)
-- [x] Ed25519 signatures on payloads
-- [x] Canonical JSON for signature determinism
+### Core (Sessions 1-2)
+- Full game lifecycle: lobby → active → scoring → stopped
+- Procedural world from seed (deterministic, verifiable)
+- 3 challenge types: hash-preimage, optimization, pattern-match
+- 4 structure types: extractor, refinery, beacon, wall
+- 3 resource types: CRYSTAL, ORE, PLASMA
+- Structure upgrades (max level 3)
+- Alliance system with expiry and resource sharing
+- Spectator feed with 17 event types
+- State persistence for crash recovery
 
-### Full Version Features (Implemented)
-- [x] Multiple resource types (CRYSTAL, ORE, PLASMA)
-- [x] Multiple structure types (extractor, refinery, beacon, wall)
-- [x] Wall structure for decay resistance (50% reduction)
-- [x] Gradual decay with repair mechanics (20 HP/tick decay, 5 HP/tick repair)
-- [x] Dynamic difficulty scaling based on sector activity
-- [x] Sector events (storms, windfalls, rare nodes)
-- [x] Alliance system (propose, accept, leave, resource transfers, expiry)
-- [x] Autonomous alliance negotiation in player bot
-- [x] Cooperation scoring (alliances, co-builds, resource transfers)
-- [x] Host crash recovery via state persistence (JSON snapshots every 5 ticks)
-- [x] Spectator leaderboard with scored rankings every 5 ticks
-- [x] Sector events published to spectator feed
-- [x] Player reconnection (state restoration, sector re-broadcast)
-- [x] Player leave (session summary, decay trigger)
-- [x] Structure level upgrades (max level 3, scaled costs and production)
+### Security (Session 3)
+- Ed25519 signatures on all game actions
+- Replay protection with SHA-256 dedup + nonce
+- Timestamp validation (2-min window)
+- Message field validation
+- Cooldown system (30s after 10+ invalid requests)
+- Sender envelope verification
 
-### Session 3: Security Hardening
-- [x] Replay protection: SHA-256 dedup cache with expiry
-- [x] Nonce in all signed messages (16-byte random hex)
-- [x] Application-level Ed25519 signature verification on host
-- [x] Message timestamp validation (reject >2min stale or >30s future)
-- [x] Message field validation for all DM types
-- [x] Cooldown system: 30s cooldown after 10+ invalid requests per tick
-- [x] Sender pubkey verification in DM handler
-- [x] Per-tick invalid request rate limiting
+### Features (Session 4)
+- Multiple challenge types with deterministic assignment
+- Crafting chain system (4 recipes, level-gated)
+- Disconnect/reconnect with resource refund
 
-### Session 4: Challenge Types, Crafting, Disconnect Handling
-- [x] 3 challenge types: hash-preimage (60%), optimization (25%), pattern-match (15%)
-- [x] Crafting chain system: 4 recipes with level-gated refineries
-- [x] Peer disconnect detection with build/craft cancellation and resource refund
-- [x] Player bot handles all challenge types and crafts autonomously
-
-### Remaining Work
-- [ ] Infinite world (beyond 3x3 grid)
-- [ ] Cross-game reputation integration
-- [ ] Performance profiling under load
-- [ ] End-to-end network integration test
-- [ ] Host failover / multi-host model
+### Infinite World & Hardening (Session 5)
+- Dynamic sector loading beyond initial 3x3 grid
+- Lazy sector materialisation from world seed
+- MAX_EXPLORE_RADIUS (50) bounds checking
+- Resource balance caps (MAX_RESOURCE_BALANCE = 10,000)
+- Alliance limit per player (3 max)
+- Sector enter rate limiting (2s cooldown)
+- Transfer amount validation (positive integers only)
+- sector:discovered spectator event

@@ -85,6 +85,33 @@
 - Subscribed sectors cleared to start decay countdown
 - No resource loss from unexpected disconnection
 
+### Resource Balance Caps
+- **Status**: IMPLEMENTED (Session 5)
+- All resource inventories capped at MAX_RESOURCE_BALANCE (10,000)
+- Applied to: tick production, windfall events, crafting outputs, resource transfers
+- Prevents unbounded resource accumulation
+
+### Alliance Limits
+- **Status**: IMPLEMENTED (Session 5)
+- Maximum 3 alliances per player (MAX_ALLIANCES_PER_PLAYER)
+- Prevents alliance spam and excessive cooperation exploitation
+
+### Sector Enter Rate Limiting
+- **Status**: IMPLEMENTED (Session 5)
+- 2-second cooldown between sector:enter messages per player
+- Prevents rapid automated sector scanning
+
+### Transfer Validation
+- **Status**: IMPLEMENTED (Session 5)
+- Transfer amounts must be positive integers
+- Non-numeric, negative, or fractional amounts rejected
+
+### World Bounds Checking
+- **Status**: IMPLEMENTED (Session 5)
+- MAX_EXPLORE_RADIUS (50) limits world generation
+- Out-of-bounds sector:enter requests rejected
+- Prevents resource exhaustion from unbounded sector generation
+
 ### Ledger Recording
 - **Status**: IMPLEMENTED
 - All state changes recorded: claims, builds, decay, session summaries, alliances, transfers
@@ -96,8 +123,7 @@
 ### Low Priority
 1. **Host manipulation detection**: While seed is committed to ledger and challenges are deterministic, there's no mechanism for players to verify host behavior in real-time.
 2. **Sybil detection**: No cross-game reputation integration yet.
-3. **Sector overcrowding**: Rate-limited state updates for sectors with >20 bots not yet implemented.
-4. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented.
+3. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented.
 
 ## Threat Model Coverage
 
@@ -112,7 +138,11 @@
 | Resource manipulation | Server-authoritative state | DONE |
 | Pubkey impersonation | Envelope sender verification | DONE |
 | Request flooding | Cooldown system (30s after 10 invalid/tick) | DONE |
-| Alliance abuse | Same-sector/alliance checks for transfers | DONE |
+| Alliance abuse | Same-sector/alliance checks + alliance limit | DONE |
 | Message tampering | Application-level Ed25519 verification | DONE |
 | Stale message injection | Timestamp validation (2min window) | DONE |
 | Malformed messages | Field validation before processing | DONE |
+| Resource overflow | MAX_RESOURCE_BALANCE cap on all sources | DONE |
+| Sector scanning | 2s cooldown between sector:enter | DONE |
+| Transfer manipulation | Positive integer validation | DONE |
+| World exhaustion | MAX_EXPLORE_RADIUS bounds checking | DONE |
