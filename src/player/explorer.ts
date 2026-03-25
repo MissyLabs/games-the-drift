@@ -79,8 +79,9 @@ export class Explorer {
     }
 
     // All reachable sectors visited - cycle back through adjacent ones
+    // Use visited count as a deterministic index to avoid Math.random()
     if (adjacentSectors.length > 0) {
-      return adjacentSectors[Math.floor(Math.random() * adjacentSectors.length)];
+      return adjacentSectors[this.visited.size % adjacentSectors.length];
     }
 
     return null;
