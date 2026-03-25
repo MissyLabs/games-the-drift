@@ -477,12 +477,16 @@ export function validateMessage(payload: Record<string, unknown>): string | null
 
     case 'alliance:accept':
       if (!payload.proposerPubkeyHex) return 'Missing proposerPubkeyHex';
+      if (!isValidPubkeyHex(payload.proposerPubkeyHex)) return 'Invalid proposerPubkeyHex format';
       if (!payload.accepterPubkeyHex) return 'Missing accepterPubkeyHex';
+      if (!isValidPubkeyHex(payload.accepterPubkeyHex)) return 'Invalid accepterPubkeyHex format';
       break;
 
     case 'resource:transfer':
       if (!payload.senderPubkeyHex) return 'Missing senderPubkeyHex';
+      if (!isValidPubkeyHex(payload.senderPubkeyHex)) return 'Invalid senderPubkeyHex format';
       if (!payload.recipientPubkeyHex) return 'Missing recipientPubkeyHex';
+      if (!isValidPubkeyHex(payload.recipientPubkeyHex)) return 'Invalid recipientPubkeyHex format';
       if (!payload.resources) return 'Missing resources';
       break;
 
@@ -502,6 +506,7 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!payload.nodeId) return 'Missing nodeId';
       if (!payload.sector) return 'Missing sector';
       if (!payload.crafterPubkeyHex) return 'Missing crafterPubkeyHex';
+      if (!isValidPubkeyHex(payload.crafterPubkeyHex)) return 'Invalid crafterPubkeyHex format';
       break;
   }
 

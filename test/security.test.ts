@@ -624,6 +624,14 @@ describe('validateMessage', () => {
     expect(validateMessage({
       type: 'resource:transfer', senderPubkeyHex: 'a',
       recipientPubkeyHex: 'b', resources: { CRYSTAL: 5 },
+    })).toBe('Invalid senderPubkeyHex format');
+    expect(validateMessage({
+      type: 'resource:transfer', senderPubkeyHex: PUBKEY_A,
+      recipientPubkeyHex: 'b', resources: { CRYSTAL: 5 },
+    })).toBe('Invalid recipientPubkeyHex format');
+    expect(validateMessage({
+      type: 'resource:transfer', senderPubkeyHex: PUBKEY_A,
+      recipientPubkeyHex: PUBKEY_A, resources: { CRYSTAL: 5 },
     })).toBeNull();
   });
 
