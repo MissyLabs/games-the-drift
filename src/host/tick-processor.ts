@@ -3,7 +3,7 @@ import type { PlayerState, ResourceInventory, NodeState, ResourceType, SectorEve
 import {
   DECAY_THRESHOLD, EXTRACTOR_PRODUCTION_RATE, REFINERY_PRODUCTION_RATE,
   BEACON_BONUS_RATE, DECAY_HEALTH_PER_TICK, REPAIR_HEALTH_PER_TICK,
-  WALL_DECAY_RESISTANCE, CRAFTING_RECIPES,
+  WALL_DECAY_RESISTANCE, CRAFTING_RECIPES, MAX_RESOURCE_BALANCE,
 } from '../shared/constants.js';
 import { SectorManager } from './sector-manager.js';
 
@@ -160,9 +160,12 @@ export class TickProcessor {
         }
       }
 
-      // Add to player inventory
+      // Add to player inventory (capped at MAX_RESOURCE_BALANCE)
       for (const [res, amt] of Object.entries(resources)) {
-        player.inventory[res] = (player.inventory[res] || 0) + amt;
+        player.inventory[res] = Math.min(
+          MAX_RESOURCE_BALANCE,
+          (player.inventory[res] || 0) + amt,
+        );
       }
 
       result.resourcesProduced.set(pubkey, { resources, details });
@@ -260,11 +263,14 @@ export class TickProcessor {
       if (job.ticksRemaining <= 0) {
         const recipe = CRAFTING_RECIPES.find(r => r.id === job.recipeId);
         if (recipe) {
-          // Grant output resources to the crafter
+          // Grant output resources to the crafter (capped)
           const player = this.players.get(job.crafterPubkey);
           if (player) {
             for (const [resource, amount] of Object.entries(recipe.outputs)) {
-              player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
+              player.inventory[resource] = Math.min(
+                MAX_RESOURCE_BALANCE,
+                (player.inventory[resource] ?? 0) + amount,
+              );
             }
           }
           result.completedCrafts.push({ job: { ...job }, recipe });
@@ -358,12 +364,15 @@ export class TickProcessor {
         break;
 
       case 'windfall': {
-        // Grant bonus resources to all players in this sector
+        // Grant bonus resources to all players in this sector (capped)
         const resource = event.data.resource as string;
         const amount = event.data.amount as number;
         for (const player of this.players.values()) {
           if (player.subscribedSectors.has(sectorKey)) {
-            player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
+            player.inventory[resource] = Math.min(
+              MAX_RESOURCE_BALANCE,
+              (player.inventory[resource] ?? 0) + amount,
+            );
           }
         }
         break;

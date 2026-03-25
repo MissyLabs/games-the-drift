@@ -51,6 +51,7 @@ import {
   MESSAGE_MAX_AGE_MS,
   DEDUP_CACHE_SIZE,
   CRAFTING_RECIPES,
+  MAX_RESOURCE_BALANCE,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -1050,10 +1051,23 @@ export class DriftHost {
       }
     }
 
-    // Execute transfer
+    // Validate transfer amounts (must be positive integers)
+    for (const [resource, amount] of Object.entries(payload.resources)) {
+      if (typeof amount !== 'number' || amount <= 0 || !Number.isInteger(amount)) {
+        await this.node.sendDirect(senderPeerId, encodePayload(
+          createBuildRejected('', `Invalid transfer amount for ${resource}`),
+        ), senderPubkey);
+        return;
+      }
+    }
+
+    // Execute transfer (capped at MAX_RESOURCE_BALANCE for recipient)
     for (const [resource, amount] of Object.entries(payload.resources)) {
       sender.inventory[resource] = (sender.inventory[resource] ?? 0) - amount;
-      recipient.inventory[resource] = (recipient.inventory[resource] ?? 0) + amount;
+      recipient.inventory[resource] = Math.min(
+        MAX_RESOURCE_BALANCE,
+        (recipient.inventory[resource] ?? 0) + amount,
+      );
     }
 
     // Record on ledger
