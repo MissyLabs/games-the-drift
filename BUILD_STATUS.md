@@ -19,7 +19,7 @@
    - drift-host.ts reduced from 1,593 to 868 lines (-725)
    - DriftHost now purely orchestrates lifecycle, tick loop, and delegates
 
-2. **Test expansion**: 1,307 → 1,439 tests (+132) across 8 new test files:
+2. **Test expansion**: 1,307 → 1,501 tests (+194) across 12 new test files:
    - dm-dispatcher.test.ts: 24 tests (dispatch routing, validation, pubkey mismatch)
    - dm-dispatcher-handlers.test.ts: 16 tests (claim flows, build enqueue, upgrade rollback, craft, transfer caps)
    - host-state-transitions.test.ts: 15 tests (lifecycle states, options, accessors)
@@ -28,6 +28,10 @@
    - solver-edge-cases.test.ts: 14 tests (concurrency guard, challenge types, verification)
    - reputation-edge-cases.test.ts: 11 tests (determinism, scoring categories, complex scenarios)
    - builder-strategy.test.ts: 13 tests (structure selection, upgrades, crafting, resource awareness)
+   - tick-processor-edge.test.ts: 14 tests (production, decay, builds, crafts, multi-player)
+   - alliance-manager-edge.test.ts: 16 tests (formation, limits, queries, leave, expiry)
+   - score-manager-edge.test.ts: 15 tests (co-builds, transfers, sector entry, cleanup, restore)
+   - player-manager-lifecycle.test.ts: 17 tests (join, sector enter, disconnect, marking)
 
 ### Completed Components
 
@@ -35,7 +39,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,439 tests, all passing (~21s)
+- [x] 1,501 tests, all passing (~21s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -118,11 +122,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,439/1,439 passing (78 test files)
+- Tests: 1,501/1,501 passing (82 test files)
 - Leyline SDK: built and integrated
-- Commits: 149 on master
+- Commits: 154 on master
 - Source: 25 files, ~8,087 lines
-- Tests: 78 files, ~21,021 lines
+- Tests: 82 files, ~21,821 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
