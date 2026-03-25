@@ -31,12 +31,16 @@
    - Position collision prevention (no conflicting constraints)
    - Distribution: 50% hash-preimage, 22% optimization, 15% pattern-match, 13% logic-puzzle
 
-7. **Test expansion**: 1,804 → 1,857 tests (+53) across 5 new test files:
+7. **Test expansion**: 1,804 → 1,906 tests (+102) across 9 new test files:
    - teleporter.test.ts (20): build costs, SectorManager, upgrades, Builder decisions, constants
    - state-persistence-advanced.test.ts (8): save return value, load edge cases, roundtrip
    - teleporter-decay.test.ts (5): decay, wall resistance, destruction, production, build queue
    - teleporter-dm-integration.test.ts (3): build acceptance, PLASMA rejection, resource deduction
    - logic-puzzle.test.ts (17): verification, solving, edge cases, generation, determinism
+   - player-bot-advanced.test.ts (23): Builder priority, Solver logic-puzzle, Explorer terrain
+   - logic-puzzle-integration.test.ts (11): generation, solvability, constraint validation
+   - world-init-features.test.ts (7): 5 structures, 4 challenges, resources, terrain
+   - host-world-init.test.ts (8): pre-start stats, constructor defaults, multiple instances
 
 ### What Changed in Session 13
 
@@ -75,7 +79,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 1,857 tests, all passing (~20s)
+- [x] 1,906 tests, all passing (~20s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -161,11 +165,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 1,857/1,857 passing (102 test files)
+- Tests: 1,906/1,906 passing (106 test files)
 - Leyline SDK: built and integrated
-- Commits: 183 on master
-- Source: 29 files, ~8,600 lines
-- Tests: 102 files, ~29,100 lines
+- Commits: 190 on master
+- Source: 29 files, ~8,700 lines
+- Tests: 106 files, ~30,400 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
