@@ -116,8 +116,10 @@ describe('spectator JS polish', () => {
   });
 
   it('respects active filter for new entries', () => {
-    expect(js).toContain("if (activeFilter !== 'all' && category !== activeFilter)");
-    expect(js).toContain("entry.style.display = 'none'");
+    // Both category and bot filters are checked before hiding entries
+    expect(js).toContain("activeFilter === 'all'");
+    expect(js).toContain("activeBotFilter === 'all'");
+    expect(js).toContain("entry.style.display");
   });
 
   it('renders color legend on init', () => {

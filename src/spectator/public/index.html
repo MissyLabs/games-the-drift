@@ -11,6 +11,7 @@
     <h1>The Drift</h1>
     <div id="status-bar">
       <span id="connection-status" class="status-disconnected">Disconnected</span>
+      <span id="connection-quality" class="quality-unknown" title="No tick data yet"></span>
       <span id="game-state">Lobby</span>
       <span id="tick-display">Tick: 0</span>
       <span id="player-count">Players: 0</span>
@@ -77,6 +78,9 @@
           <button class="filter-btn" data-filter="build" title="Builds &amp; upgrades">Builds</button>
           <button class="filter-btn" data-filter="player" title="Joins, leaves, teleports">Players</button>
           <button class="filter-btn" data-filter="alliance" title="Alliances &amp; transfers">Social</button>
+          <select id="bot-filter" title="Filter by bot">
+            <option value="all">All Bots</option>
+          </select>
         </div>
         <div id="event-log"></div>
       </section>

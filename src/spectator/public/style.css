@@ -423,6 +423,46 @@ main {
   display: inline-block;
 }
 
+/* Connection quality indicator */
+#connection-quality {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  cursor: default;
+  flex-shrink: 0;
+}
+
+.quality-unknown { background: var(--text-dim); }
+.quality-good    { background: var(--accent-green); }
+.quality-warn    { background: var(--accent-yellow); }
+.quality-bad     { background: var(--accent-red); }
+
+/* Bot filter dropdown */
+#bot-filter {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-dim);
+  font-size: 0.65rem;
+  padding: 2px 4px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  max-width: 110px;
+}
+
+#bot-filter:hover {
+  color: var(--text-secondary);
+  border-color: var(--text-dim);
+}
+
+#bot-filter:focus {
+  outline: none;
+  border-color: var(--accent-blue);
+  color: var(--text-primary);
+}
+
 /* Event filter buttons */
 #event-filters {
   display: flex;

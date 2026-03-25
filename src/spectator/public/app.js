@@ -23,6 +23,14 @@
   let nextColorIndex = 0;
   const MAX_EVENTS = 200;
 
+  /** Currently active bot filter (full pubkeyHex or 'all'). */
+  var activeBotFilter = 'all';
+
+  /** Ring buffer of the last 5 tick arrival timestamps (ms). */
+  var tickTimestamps = [];
+  /** Tick interval reported by the game:started event (ms), fallback 60000. */
+  var knownTickInterval = 60000;
+
   // -----------------------------------------------------------------------
   // DOM references
   // -----------------------------------------------------------------------
@@ -124,6 +132,7 @@
           world.tick = msg.tick;
           world.timestamp = msg.timestamp;
         }
+        recordTickArrival();
         updateStatusBar();
         break;
     }
@@ -493,6 +502,7 @@
     });
 
     playersList.innerHTML = html;
+    updateBotFilterOptions();
   }
 
   // -----------------------------------------------------------------------
@@ -531,14 +541,18 @@
     var typeClass = eventTypeClass(type);
     var desc = formatEventDescription(event);
     var category = eventFilterCategory(type);
+    var bot = eventPrimaryBot(event);
 
     entry.dataset.category = category;
+    if (bot) entry.dataset.bot = bot;
     entry.innerHTML = '<span class="event-tick">[' + tick + ']</span>' +
       '<span class="event-type ' + typeClass + '">' + type + '</span> ' +
       '<span>' + desc + '</span>';
 
-    // Respect active filter
-    if (activeFilter !== 'all' && category !== activeFilter) {
+    // Respect active filters (category + bot)
+    var catOk = activeFilter === 'all' || category === activeFilter;
+    var botOk = activeBotFilter === 'all' || bot === activeBotFilter;
+    if (!catOk || !botOk) {
       entry.style.display = 'none';
     }
 
@@ -549,6 +563,13 @@
     while (eventLog.children.length > MAX_EVENTS) {
       eventLog.removeChild(eventLog.lastChild);
     }
+  }
+
+  /** Extract the primary bot pubkey from a spectator event (for bot filtering). */
+  function eventPrimaryBot(e) {
+    return e.claimedBy || e.builtBy || e.upgradedBy || e.craftedBy ||
+           e.pubkeyHex || e.previousOwner || e.playerPubkey ||
+           e.sender || e.discoveredBy || '';
   }
 
   function eventTypeClass(type) {
@@ -595,6 +616,7 @@
       case 'sector:event':
         return '(' + e.sector.x + ',' + e.sector.y + ') ' + e.description;
       case 'game:started':
+        if (e.tickInterval) knownTickInterval = e.tickInterval;
         return 'Game started (grid: ' + e.gridSize + ', tick: ' + e.tickInterval + 'ms)';
       case 'game:stopped':
         return 'Game stopped after ' + e.tick + ' ticks';
@@ -691,11 +713,14 @@
     buttons.forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.filter === filter);
     });
-    // Show/hide existing entries
+    // Show/hide existing entries (respecting both category + bot filters)
     var entries = eventLog.querySelectorAll('.event-entry');
     entries.forEach(function (entry) {
       var cat = entry.dataset.category || 'other';
-      entry.style.display = (filter === 'all' || cat === filter) ? '' : 'none';
+      var bot = entry.dataset.bot || '';
+      var catOk = filter === 'all' || cat === filter;
+      var botOk = activeBotFilter === 'all' || bot === activeBotFilter;
+      entry.style.display = (catOk && botOk) ? '' : 'none';
     });
   }
 
@@ -736,6 +761,87 @@
     zoomResetBtn.addEventListener('click', function () {
       zoomLevel = 1.0;
       applyZoom();
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Connection quality indicator
+  // -----------------------------------------------------------------------
+
+  var connectionQuality = document.getElementById('connection-quality');
+
+  function recordTickArrival() {
+    var now = Date.now();
+    tickTimestamps.push(now);
+    if (tickTimestamps.length > 5) tickTimestamps.shift();
+    updateConnectionQuality();
+  }
+
+  function updateConnectionQuality() {
+    if (!connectionQuality) return;
+    if (tickTimestamps.length < 2) {
+      connectionQuality.className = 'quality-unknown';
+      connectionQuality.title = 'Not enough tick data';
+      return;
+    }
+    // Average interval between recent ticks
+    var sum = 0;
+    for (var i = 1; i < tickTimestamps.length; i++) {
+      sum += tickTimestamps[i] - tickTimestamps[i - 1];
+    }
+    var avgInterval = sum / (tickTimestamps.length - 1);
+    var ratio = avgInterval / knownTickInterval;
+
+    if (ratio >= 0.8 && ratio <= 1.3) {
+      connectionQuality.className = 'quality-good';
+      connectionQuality.title = 'Ticks arriving on time (~' + Math.round(avgInterval / 1000) + 's avg)';
+    } else if (ratio >= 0.5 && ratio <= 2.0) {
+      connectionQuality.className = 'quality-warn';
+      connectionQuality.title = 'Tick timing slightly off (~' + Math.round(avgInterval / 1000) + 's avg)';
+    } else {
+      connectionQuality.className = 'quality-bad';
+      connectionQuality.title = 'Tick timing anomaly (~' + Math.round(avgInterval / 1000) + 's avg)';
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Bot filter
+  // -----------------------------------------------------------------------
+
+  var botFilterEl = document.getElementById('bot-filter');
+
+  function updateBotFilterOptions() {
+    if (!botFilterEl || !world || !world.players) return;
+    var current = botFilterEl.value;
+    botFilterEl.innerHTML = '<option value="all">All Bots</option>';
+    world.players.forEach(function (p) {
+      var opt = document.createElement('option');
+      opt.value = p.pubkeyHex;
+      opt.textContent = shortKey(p.pubkeyHex);
+      botFilterEl.appendChild(opt);
+    });
+    // Preserve selection
+    if (current !== 'all') {
+      var exists = world.players.some(function (p) { return p.pubkeyHex === current; });
+      botFilterEl.value = exists ? current : 'all';
+      if (!exists) activeBotFilter = 'all';
+    }
+  }
+
+  function applyBotFilter(pubkey) {
+    activeBotFilter = pubkey;
+    var entries = eventLog.querySelectorAll('.event-entry');
+    entries.forEach(function (entry) {
+      var bot = entry.dataset.bot || '';
+      var catOk = activeFilter === 'all' || entry.dataset.category === activeFilter;
+      var botOk = pubkey === 'all' || bot === pubkey;
+      entry.style.display = (catOk && botOk) ? '' : 'none';
+    });
+  }
+
+  if (botFilterEl) {
+    botFilterEl.addEventListener('change', function () {
+      applyBotFilter(botFilterEl.value);
     });
   }
 

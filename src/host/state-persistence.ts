@@ -91,6 +91,9 @@ interface SerializedCraftEntry {
 
 const SNAPSHOT_FILE = 'game-state.json';
 
+/** Result type returned by {@link StatePersistence.validateSnapshot}. */
+type ValidationResult = { valid: true } | { valid: false; reason: string };
+
 export class StatePersistence {
   private readonly dir: string;
   private readonly log: Logger;
@@ -98,6 +101,138 @@ export class StatePersistence {
   constructor(dataDir: string) {
     this.dir = dataDir;
     this.log = new Logger({ component: 'StatePersistence' });
+  }
+
+  /** Returns the absolute path to the snapshot file (useful for diagnostics). */
+  getSnapshotPath(): string {
+    return join(this.dir, SNAPSHOT_FILE);
+  }
+
+  /**
+   * Validates that a parsed snapshot has the structural shape expected by the
+   * host. Every check is intentionally permissive about optional fields added
+   * in later versions; it only rejects values that would definitely crash the
+   * restore path.
+   */
+  private validateSnapshot(snapshot: unknown): ValidationResult {
+    if (snapshot === null || typeof snapshot !== 'object') {
+      return { valid: false, reason: 'snapshot is not an object' };
+    }
+
+    const s = snapshot as Record<string, unknown>;
+
+    // --- seed ---
+    if (typeof s['seed'] !== 'string' || s['seed'].length === 0) {
+      return { valid: false, reason: 'seed must be a non-empty string' };
+    }
+
+    // --- currentTick ---
+    if (
+      typeof s['currentTick'] !== 'number' ||
+      !Number.isInteger(s['currentTick']) ||
+      s['currentTick'] < 0
+    ) {
+      return { valid: false, reason: 'currentTick must be a non-negative integer' };
+    }
+
+    // --- timestamp ---
+    if (typeof s['timestamp'] !== 'number' || s['timestamp'] <= 0) {
+      return { valid: false, reason: 'timestamp must be a positive number' };
+    }
+
+    // --- sectors ---
+    if (!Array.isArray(s['sectors'])) {
+      return { valid: false, reason: 'sectors must be an array' };
+    }
+    for (let i = 0; i < s['sectors'].length; i++) {
+      const sec = s['sectors'][i] as Record<string, unknown>;
+      if (typeof sec['key'] !== 'string') {
+        return { valid: false, reason: `sectors[${i}].key must be a string` };
+      }
+      if (
+        sec['coords'] === null ||
+        typeof sec['coords'] !== 'object' ||
+        typeof (sec['coords'] as Record<string, unknown>)['x'] !== 'number' ||
+        typeof (sec['coords'] as Record<string, unknown>)['y'] !== 'number'
+      ) {
+        return { valid: false, reason: `sectors[${i}].coords must be an object with numeric x and y` };
+      }
+      if (!Array.isArray(sec['nodes'])) {
+        return { valid: false, reason: `sectors[${i}].nodes must be an array` };
+      }
+      if (typeof sec['terrain'] !== 'string') {
+        return { valid: false, reason: `sectors[${i}].terrain must be a string` };
+      }
+    }
+
+    // --- players ---
+    if (!Array.isArray(s['players'])) {
+      return { valid: false, reason: 'players must be an array' };
+    }
+    const hexPattern = /^[0-9a-fA-F]{64}$/;
+    for (let i = 0; i < s['players'].length; i++) {
+      const p = s['players'][i] as Record<string, unknown>;
+      if (typeof p['pubkeyHex'] !== 'string' || !hexPattern.test(p['pubkeyHex'])) {
+        return { valid: false, reason: `players[${i}].pubkeyHex must be a 64-character hex string` };
+      }
+      if (typeof p['peerId'] !== 'string') {
+        return { valid: false, reason: `players[${i}].peerId must be a string` };
+      }
+      if (p['inventory'] === null || typeof p['inventory'] !== 'object' || Array.isArray(p['inventory'])) {
+        return { valid: false, reason: `players[${i}].inventory must be an object` };
+      }
+      if (!Array.isArray(p['subscribedSectors'])) {
+        return { valid: false, reason: `players[${i}].subscribedSectors must be an array` };
+      }
+      if (typeof p['lastSeenTick'] !== 'number') {
+        return { valid: false, reason: `players[${i}].lastSeenTick must be a number` };
+      }
+      if (typeof p['joinedTick'] !== 'number') {
+        return { valid: false, reason: `players[${i}].joinedTick must be a number` };
+      }
+    }
+
+    // --- alliances ---
+    if (!Array.isArray(s['alliances'])) {
+      return { valid: false, reason: 'alliances must be an array' };
+    }
+    for (let i = 0; i < s['alliances'].length; i++) {
+      const a = s['alliances'][i] as Record<string, unknown>;
+      if (typeof a['id'] !== 'string') {
+        return { valid: false, reason: `alliances[${i}].id must be a string` };
+      }
+      if (typeof a['name'] !== 'string') {
+        return { valid: false, reason: `alliances[${i}].name must be a string` };
+      }
+      if (!Array.isArray(a['members'])) {
+        return { valid: false, reason: `alliances[${i}].members must be an array` };
+      }
+    }
+
+    // --- buildQueue ---
+    if (!Array.isArray(s['buildQueue'])) {
+      return { valid: false, reason: 'buildQueue must be an array' };
+    }
+    for (let i = 0; i < s['buildQueue'].length; i++) {
+      const b = s['buildQueue'][i] as Record<string, unknown>;
+      if (typeof b['nodeId'] !== 'string') {
+        return { valid: false, reason: `buildQueue[${i}].nodeId must be a string` };
+      }
+      if (typeof b['sectorKey'] !== 'string') {
+        return { valid: false, reason: `buildQueue[${i}].sectorKey must be a string` };
+      }
+      if (typeof b['structureType'] !== 'string') {
+        return { valid: false, reason: `buildQueue[${i}].structureType must be a string` };
+      }
+      if (typeof b['builderPubkey'] !== 'string') {
+        return { valid: false, reason: `buildQueue[${i}].builderPubkey must be a string` };
+      }
+      if (typeof b['ticksRemaining'] !== 'number') {
+        return { valid: false, reason: `buildQueue[${i}].ticksRemaining must be a number` };
+      }
+    }
+
+    return { valid: true };
   }
 
   /** Save a full game state snapshot to disk. */
@@ -178,18 +313,23 @@ export class StatePersistence {
     }
   }
 
-  /** Load the most recent game state snapshot from disk. Returns null if none exists. */
+  /** Load the most recent game state snapshot from disk. Returns null if none exists or if the snapshot is invalid. */
   async load(): Promise<GameSnapshot | null> {
     try {
       const path = join(this.dir, SNAPSHOT_FILE);
       await access(path);
       const data = await readFile(path, 'utf-8');
-      const snapshot = JSON.parse(data) as GameSnapshot;
-      if (snapshot.version !== 1) {
-        this.log.warn('Unknown snapshot version', { version: snapshot.version });
+      const parsed = JSON.parse(data);
+      if (typeof parsed === 'object' && parsed !== null && parsed.version !== 1) {
+        this.log.warn('Unknown snapshot version', { version: parsed.version });
         return null;
       }
-      return snapshot;
+      const result = this.validateSnapshot(parsed);
+      if (!result.valid) {
+        this.log.warn('Invalid snapshot structure, ignoring', { reason: result.reason });
+        return null;
+      }
+      return parsed as GameSnapshot;
     } catch {
       return null;
     }
