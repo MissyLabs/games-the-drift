@@ -19,7 +19,7 @@
    - Added `sector` and `builderPubkeyHex` field validation to `upgrade:request` messages
    - Added pubkey format validation for upgrade:request builderPubkeyHex
 
-3. **Test expansion**: 864 → 1067 tests (+203) across 12 new test files:
+3. **Test expansion**: 864 → 1091 tests (+227) across 13 new test files:
    - drift-player-lifecycle.test.ts: 17 tests (construction, inventory, strategies)
    - host-handlers.test.ts: 37 tests (build costs, challenges, sectors, crafting, scoring)
    - resource-transfer-edge.test.ts: 22 tests (validation, balance caps, multi-resource)
@@ -32,9 +32,11 @@
    - message-validation-edge.test.ts: 18 tests (encoding/decoding, factory functions, validation)
    - reputation-edge.test.ts: 11 tests (empty input, territory, cooperation, determinism)
    - player-manager-stress.test.ts: 8 tests (100 players, overcrowding, cleanup)
+   - validation-coverage.test.ts: 24 tests (all 10 validated message types)
 
 4. **Additional security fixes**:
    - Added `allianceName` field validation to `alliance:leave` messages
+   - Added `solution.preimage` and `solution.nonce` sub-field validation to `challenge:solution`
 
 ### Completed Components
 
@@ -42,7 +44,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 1,067 tests, all passing (~19s)
+- [x] 1,091 tests, all passing (~19s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -121,11 +123,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 1,067/1,067 passing (59 test files)
+- Tests: 1,091/1,091 passing (60 test files)
 - Leyline SDK: built and integrated
-- Commits: 122 on master
+- Commits: 126 on master
 - Source: 23 files, ~7,940 lines
-- Tests: 59 files, ~15,550 lines
+- Tests: 60 files, ~16,000 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
