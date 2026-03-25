@@ -15,12 +15,11 @@ const PUBKEY_D = 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 const PUBKEY_E = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
 describe('AllianceManager edge cases', () => {
-  it('self-alliance results in duplicate members but does not crash', () => {
+  it('prevents self-alliance', () => {
     const mgr = new AllianceManager();
     const result = mgr.formAlliance(PUBKEY_A, PUBKEY_A, 'SelfAlliance', { resourceSharing: false, coBuildEnabled: false, mutualDefense: false, duration: 100 }, 1);
-    // Self-alliance may succeed (creating a degenerate alliance) or fail
-    // Either way it should not crash
-    expect(typeof result.success).toBe('boolean');
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('yourself');
   });
 
   it('prevents duplicate alliance between same members', () => {

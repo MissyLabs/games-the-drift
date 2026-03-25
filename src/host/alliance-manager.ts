@@ -43,6 +43,11 @@ export class AllianceManager {
     terms: AllianceTerms,
     currentTick: number,
   ): AllianceFormResult {
+    // Prevent self-alliance
+    if (proposer === accepter) {
+      return { success: false, error: 'Cannot form alliance with yourself' };
+    }
+
     // Check existing
     const existing = this.findAllianceBetween(proposer, accepter);
     if (existing) {
