@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 547 passed, 0 failed
-- **Test Files**: 26
+- **Tests**: 594 passed, 0 failed
+- **Test Files**: 28
 - **Duration**: ~17 seconds (includes 16s challenge solvability)
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,9 +26,9 @@
 ## Architecture Summary
 
 ```
-src/ (17 files, ~6,624 lines)
+src/ (18 files, ~7,100 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, 1800+ lines)
+    drift-host.ts          -- Main host bot (MagicNode composition, 2000+ lines)
     world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
     challenge-generator.ts -- 3 challenge types + unified solver/verifier
     sector-manager.ts      -- Lazy sector generation, build queue, 4 structure types
@@ -44,12 +44,13 @@ src/ (17 files, ~6,624 lines)
     types.ts               -- 65+ type exports
     messages.ts            -- Ed25519 signing, canonical JSON, wire format
     scoring.ts             -- Weighted territory/exploration/cooperation scoring
+    reputation.ts          -- Cross-game reputation derivation from ledger entries
     constants.ts           -- 55+ game constants including anti-cheat limits
   bin/
-    start-host.ts          -- CLI host entry point
+    start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius)
     start-player.ts        -- CLI player entry point
 
-test/ (26 files, ~7,997 lines)
+test/ (28 files, ~8,662 lines)
 ```
 
 ## Feature Summary
@@ -87,3 +88,13 @@ test/ (26 files, ~7,997 lines)
 - Sector enter rate limiting (2s cooldown)
 - Transfer amount validation (positive integers only)
 - sector:discovered spectator event
+
+### Concurrency & Diagnostics (Session 6)
+- DM serialisation queue prevents race conditions in simultaneous claims
+- Tick overlap guard prevents concurrent tick processing
+- Configurable explore radius via host options and --radius CLI flag
+- Cross-game reputation computer (derives scores from ledger entries)
+- Host getStats() for operational metrics and monitoring
+- Player auto-reconnect triggered from action loop
+- Actual challenge type recorded in claim events (was hardcoded)
+- DM queue drained on graceful shutdown

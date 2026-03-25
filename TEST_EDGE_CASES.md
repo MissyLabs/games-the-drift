@@ -172,18 +172,51 @@
 - **Multi-player independence**: One player disconnecting doesn't affect another
 - **Simultaneous disconnect**: Multiple players disconnecting simultaneously doesn't crash
 
+### Concurrency (Session 6)
+- **DM serialisation**: Promise queue ensures sequential DM processing
+- **Queue error recovery**: Errors in one DM don't break subsequent processing
+- **Tick overlap guard**: Concurrent tick attempts are skipped
+- **claimNode atomicity**: Second synchronous claim returns false
+- **Configurable radius**: isInBounds respects custom radius parameter
+- **Radius 0 = infinite**: Radius ≤ 0 disables bounds checking
+- **SectorManager custom radius**: Lazy generation uses configured radius
+- **SectorManager default radius**: 0 falls back to MAX_EXPLORE_RADIUS
+
+### Cross-Game Reputation (Session 6)
+- **Empty entries**: Returns empty map
+- **Territory from claims**: Correct per-node scoring
+- **Territory from structures**: Correct per-structure scoring
+- **Max-level bonus**: Extra points for max-level structures
+- **Decay subtraction**: Net structures reduced by decay count
+- **No negative territory**: Decay can't produce negative scores
+- **First-sector bonus**: First claimer gets exploration bonus
+- **Unique sectors**: Each sector counted once per player
+- **Alliance scoring**: Both members credited for alliance
+- **Transfer scoring**: Sender credited per transfer
+- **Weighted overall**: Correct weight application
+- **Craft exclusion**: Craft actions don't count as structures
+- **Multi-player independence**: Separate accumulation per player
+- **Determinism**: Same entries → same scores across runs
+- **Single player query**: computePlayerReputation filters correctly
+- **Unknown player**: Returns undefined
+
+### Resource Overflow (Session 6)
+- **Production cap**: Many nodes can't exceed MAX_RESOURCE_BALANCE
+- **Zero-health decay**: Low-health structures cleaned up correctly
+
+### Build Queue (Session 6)
+- **Exact completion**: Build completes at ticksRemaining=0
+- **Independent progress**: Multiple builds on different nodes tick independently
+
+### Host Diagnostics (Session 6)
+- **Stats before start**: getStats returns zeroed metrics pre-start
+- **Stats with radius**: Custom exploreRadius doesn't break stats
+
 ## Edge Cases Not Yet Covered (Future Work)
 
 ### Network-Level
-- Simultaneous solution submission (timestamp tie-breaking)
 - Network partition and reconciliation
 - Host failover (multi-host model)
-
-### Anti-Cheat (Session 5)
-- **Alliance limit**: Max 3 alliances per player enforced
-- **Sector rate limiting**: 2-second cooldown between sector:enter messages
-- **SectorManager without seed**: No lazy generation without seed
-- **Malformed sector keys**: getSectorByKey handles invalid key formats
 
 ### Game Logic
 - Rapid join/leave cycling (reconnect spam)

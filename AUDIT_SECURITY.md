@@ -118,12 +118,35 @@
 - Ledger entries include tick and timestamp
 - Enables independent score verification
 
+### DM Serialisation (Session 6)
+- **Status**: IMPLEMENTED
+- All incoming DMs processed through a promise-based serialisation queue
+- Prevents race conditions when two players submit solutions for the same node simultaneously
+- Without serialisation, both could pass the owner-null check concurrently
+- Queue ensures first-come-first-claimed atomicity
+
+### Tick Overlap Guard (Session 6)
+- **Status**: IMPLEMENTED
+- Boolean guard prevents concurrent tick execution
+- If a tick takes longer than the interval, subsequent ticks are skipped
+- Prevents inconsistent state from overlapping tick processing
+
+### Graceful Shutdown DM Drain (Session 6)
+- **Status**: IMPLEMENTED
+- On shutdown, host awaits completion of all in-flight DM processing
+- Prevents state corruption from partially-processed messages during shutdown
+
+### Cross-Game Reputation (Session 6)
+- **Status**: IMPLEMENTED
+- ReputationComputer derives scores from ledger entries per §1.2.6 spec
+- Deterministic: same entries → same scores across all network nodes
+- Covers territory, exploration, and cooperation scoring categories
+
 ## Security Concerns
 
 ### Low Priority
 1. **Host manipulation detection**: While seed is committed to ledger and challenges are deterministic, there's no mechanism for players to verify host behavior in real-time.
-2. **Sybil detection**: No cross-game reputation integration yet.
-3. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented.
+2. **Alliance signature verification**: Alliance agreements requiring multi-party signatures not yet implemented.
 
 ## Threat Model Coverage
 
@@ -133,7 +156,7 @@
 | Pre-computation | Tick in challenge seed | DONE |
 | Replay attacks | Dedup cache + nonce + timestamp validation | DONE |
 | Host manipulation | Seed commitment + deterministic challenges | DONE |
-| Sybil attacks | Leyline identity persistence | PARTIAL |
+| Sybil attacks | Leyline identity + cross-game reputation | DONE |
 | Message spoofing | Ed25519 transport + application signatures | DONE |
 | Resource manipulation | Server-authoritative state | DONE |
 | Pubkey impersonation | Envelope sender verification | DONE |
@@ -146,3 +169,6 @@
 | Sector scanning | 2s cooldown between sector:enter | DONE |
 | Transfer manipulation | Positive integer validation | DONE |
 | World exhaustion | MAX_EXPLORE_RADIUS bounds checking | DONE |
+| Simultaneous claims | DM serialisation queue | DONE |
+| Tick overlap | Boolean processing guard | DONE |
+| Shutdown corruption | DM queue drain before save | DONE |

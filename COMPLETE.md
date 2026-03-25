@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (547 tests)
+- [x] Tests passing (594 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -105,6 +105,24 @@
 - [x] Transfer amount validation (positive integers only)
 - [x] Out-of-bounds sector rejection
 
+## Session 6 Improvements
+
+### Concurrency Hardening
+- [x] DM serialisation queue prevents simultaneous claim race conditions
+- [x] Tick overlap guard prevents concurrent tick processing
+- [x] Graceful shutdown drains DM queue before final state save
+
+### Cross-Game Reputation
+- [x] ReputationComputer derives scores from ledger entries per §1.2.6
+- [x] Deterministic computation: same entries → same scores across all nodes
+- [x] Covers territory, exploration, and cooperation categories
+
+### Operational Improvements
+- [x] Configurable explore radius via DriftHostOptions and --radius CLI flag
+- [x] Host getStats() for operational diagnostics and monitoring
+- [x] Player auto-reconnect triggered from action loop when host lost
+- [x] Actual challenge type recorded in claim events (was hardcoded)
+
 ## How to Run
 
 ```bash
@@ -114,7 +132,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (547 tests, ~17s)
+# Run tests (594 tests, ~17s)
 npm test
 
 # Start a game host
@@ -124,6 +142,6 @@ npx tsx src/bin/start-host.ts
 npx tsx src/bin/start-player.ts
 
 # With custom options
-npx tsx src/bin/start-host.ts --seed=abc123... --tick=30000 --port=9876
+npx tsx src/bin/start-host.ts --seed=abc123... --tick=30000 --port=9876 --radius=25
 npx tsx src/bin/start-player.ts --port=9877
 ```
