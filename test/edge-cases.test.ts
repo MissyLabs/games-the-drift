@@ -433,3 +433,119 @@ describe('Multiple players in same sector', () => {
     expect(result.resourcesProduced.has(PUBKEY_B)).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Resource overflow edge cases
+// ---------------------------------------------------------------------------
+
+describe('resource overflow edge cases', () => {
+  it('production does not exceed MAX_RESOURCE_BALANCE even with many nodes', () => {
+    const ctx = makeContext();
+    const player = createPlayer(PUBKEY_A, ['0,0'], 100);
+    player.inventory = { CRYSTAL: 9990 };
+    ctx.players.set(PUBKEY_A, player);
+
+    // Claim all nodes in the sector
+    const sector = ctx.sectorManager.getSector({ x: 0, y: 0 })!;
+    for (const node of sector.nodes) {
+      ctx.sectorManager.claimNode(node.nodeId, PUBKEY_A);
+      player.nodesOwned.add(node.nodeId);
+    }
+
+    const result = ctx.processor.processTick(101);
+    const produced = result.resourcesProduced.get(PUBKEY_A);
+    expect(produced).toBeDefined();
+    // After production, CRYSTAL should not exceed 10,000
+    expect(player.inventory.CRYSTAL ?? 0).toBeLessThanOrEqual(10000);
+  });
+
+  it('decay on nodes with zero-health structures removes them cleanly', () => {
+    const ctx = makeContext();
+    const player = createPlayer(PUBKEY_A, [], 1); // not in sector -> will decay
+    ctx.players.set(PUBKEY_A, player);
+
+    const sector = ctx.sectorManager.getSector({ x: 0, y: 0 })!;
+    const node = sector.nodes[0];
+    ctx.sectorManager.claimNode(node.nodeId, PUBKEY_A);
+    player.nodesOwned.add(node.nodeId);
+
+    // Add a structure with very low health
+    node.structures.push({
+      type: 'extractor',
+      level: 1,
+      buildProgress: 100,
+      health: 1,
+    });
+
+    // Process enough ticks to trigger decay (player absent)
+    for (let t = DECAY_THRESHOLD + 2; t <= DECAY_THRESHOLD + 3; t++) {
+      ctx.processor.processTick(t);
+    }
+
+    // Structure should be destroyed and node unclaimed
+    expect(node.structures.length).toBe(0);
+    expect(node.owner).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Build queue edge cases
+// ---------------------------------------------------------------------------
+
+describe('build queue edge cases', () => {
+  it('build completes exactly at ticksRemaining=0', () => {
+    const ctx = makeContext();
+    const player = createPlayer(PUBKEY_A, ['0,0'], 100);
+    player.inventory = { CRYSTAL: 500, ORE: 100 };
+    ctx.players.set(PUBKEY_A, player);
+
+    const sector = ctx.sectorManager.getSector({ x: 0, y: 0 })!;
+    ctx.sectorManager.claimNode(sector.nodes[0].nodeId, PUBKEY_A);
+    player.nodesOwned.add(sector.nodes[0].nodeId);
+
+    const buildResult = ctx.sectorManager.startBuild(sector.nodes[0].nodeId, PUBKEY_A, 'extractor');
+    expect(buildResult).toBeNull(); // null = success
+
+    const buildTicks = getBuildTicks('extractor');
+    // Process exactly buildTicks ticks
+    let completed = false;
+    for (let t = 101; t <= 100 + buildTicks + 1; t++) {
+      const result = ctx.processor.processTick(t);
+      if (result.completedBuilds.length > 0) {
+        completed = true;
+        break;
+      }
+    }
+    expect(completed).toBe(true);
+
+    // Structure should be in the node
+    expect(sector.nodes[0].structures.length).toBe(1);
+    expect(sector.nodes[0].structures[0].buildProgress).toBe(100);
+  });
+
+  it('multiple builds on different nodes progress independently', () => {
+    const ctx = makeContext();
+    const player = createPlayer(PUBKEY_A, ['0,0'], 100);
+    player.inventory = { CRYSTAL: 1000, ORE: 500 };
+    ctx.players.set(PUBKEY_A, player);
+
+    const sector = ctx.sectorManager.getSector({ x: 0, y: 0 })!;
+    ctx.sectorManager.claimNode(sector.nodes[0].nodeId, PUBKEY_A);
+    ctx.sectorManager.claimNode(sector.nodes[1].nodeId, PUBKEY_A);
+    player.nodesOwned.add(sector.nodes[0].nodeId);
+    player.nodesOwned.add(sector.nodes[1].nodeId);
+
+    ctx.sectorManager.startBuild(sector.nodes[0].nodeId, PUBKEY_A, 'extractor');
+    ctx.sectorManager.startBuild(sector.nodes[1].nodeId, PUBKEY_A, 'extractor');
+
+    expect(ctx.sectorManager.getBuildQueue().size).toBe(2);
+
+    // Process one tick
+    const result = ctx.processor.processTick(101);
+    // Both should have progressed
+    const queue = ctx.sectorManager.getBuildQueue();
+    for (const [, entry] of queue) {
+      expect(entry.ticksRemaining).toBeLessThan(getBuildTicks('extractor'));
+    }
+  });
+});
