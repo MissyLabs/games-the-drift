@@ -43,6 +43,7 @@ import type {
   SectorEnterPayload,
   CraftRequestPayload,
 } from '../shared/types.js';
+import { RESOURCE_TYPES } from '../shared/types.js';
 import {
   GAME_TAG,
   SPECTATE_TAG,
@@ -679,9 +680,8 @@ export class DriftHost {
 
       const payload = result.payload!;
 
-      // Security: verify sender is a registered player (except for sector:enter
-      // which can come from freshly-joined players still being processed)
-      if (payload.type !== 'sector:enter' && !this.players.has(senderPubkey)) {
+      // Security: verify sender is a registered player for all DM types.
+      if (!this.players.has(senderPubkey)) {
         this.log.warn(` DM from unregistered player: ${senderPubkey.slice(0, 16)}...`);
         return;
       }
@@ -937,21 +937,30 @@ export class DriftHost {
       return;
     }
 
-    // Verify sender has sufficient resources
+    // Validate resource keys and transfer amounts
+    const validResourceKeys = new Set<string>(RESOURCE_TYPES);
     for (const [resource, amount] of Object.entries(payload.resources)) {
-      if ((sender.inventory[resource] ?? 0) < amount) {
+      // Reject unknown resource keys to prevent prototype pollution
+      if (!validResourceKeys.has(resource)) {
         await this.node.sendDirect(senderPeerId, encodePayload(
-          createBuildRejected('', `Insufficient ${resource}`),
+          createBuildRejected('', `Unknown resource type: ${resource}`),
+        ), senderPubkey);
+        return;
+      }
+      // Validate amounts are positive integers
+      if (typeof amount !== 'number' || amount <= 0 || !Number.isInteger(amount)) {
+        await this.node.sendDirect(senderPeerId, encodePayload(
+          createBuildRejected('', `Invalid transfer amount for ${resource}`),
         ), senderPubkey);
         return;
       }
     }
 
-    // Validate transfer amounts (must be positive integers)
+    // Verify sender has sufficient resources
     for (const [resource, amount] of Object.entries(payload.resources)) {
-      if (typeof amount !== 'number' || amount <= 0 || !Number.isInteger(amount)) {
+      if ((sender.inventory[resource] ?? 0) < amount) {
         await this.node.sendDirect(senderPeerId, encodePayload(
-          createBuildRejected('', `Invalid transfer amount for ${resource}`),
+          createBuildRejected('', `Insufficient ${resource}`),
         ), senderPubkey);
         return;
       }
