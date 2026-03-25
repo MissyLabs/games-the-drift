@@ -184,8 +184,10 @@ describe('validateMessage edge cases', () => {
     expect(validateMessage({ type: 'build:request' })).toBe('Missing nodeId');
   });
 
-  it('alliance:leave has no required fields beyond type', () => {
-    // alliance:leave doesn't have explicit field validation
-    expect(validateMessage({ type: 'alliance:leave' })).toBeNull();
+  it('validates alliance:leave required fields', () => {
+    expect(validateMessage({ type: 'alliance:leave' })).toBe('Missing allianceName');
+    expect(validateMessage({
+      type: 'alliance:leave', allianceName: 'Test Alliance',
+    })).toBeNull();
   });
 });

@@ -482,6 +482,10 @@ export function validateMessage(payload: Record<string, unknown>): string | null
       if (!isValidPubkeyHex(payload.accepterPubkeyHex)) return 'Invalid accepterPubkeyHex format';
       break;
 
+    case 'alliance:leave':
+      if (!payload.allianceName) return 'Missing allianceName';
+      break;
+
     case 'resource:transfer':
       if (!payload.senderPubkeyHex) return 'Missing senderPubkeyHex';
       if (!isValidPubkeyHex(payload.senderPubkeyHex)) return 'Invalid senderPubkeyHex format';
