@@ -217,6 +217,7 @@ export function verifyOptimization(
  * @returns Number of non-overlapping occurrences found.
  */
 export function countPatternOccurrences(hash: Buffer, pattern: string): number {
+  if (pattern.length === 0) return 0;
   const hashHex = hash.toString('hex');
   const patternLower = pattern.toLowerCase();
   let count = 0;
