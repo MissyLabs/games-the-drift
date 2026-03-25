@@ -3,9 +3,11 @@ import { DriftPlayer } from '../player/drift-player.js';
 
 const args = process.argv.slice(2);
 const port = parseInt(args.find((a) => a.startsWith('--port='))?.split('=')[1] || '0', 10);
+const dataDir = args.find((a) => a.startsWith('--data='))?.split('=')[1];
 
 const player = new DriftPlayer({
   port,
+  ...(dataDir ? { dataDir } : {}),
 });
 
 process.on('SIGINT', async () => {
