@@ -152,6 +152,10 @@ describe('DmDispatcher edge cases', () => {
       const unclaimedNode = sector.nodes.find(n => n.owner === null && n.challenge !== null);
       if (!unclaimedNode) return; // Skip if no nodes available
 
+      // Force hash-preimage type to guarantee 'wrong-answer' fails verification
+      // (other challenge types like optimization may accidentally pass).
+      unclaimedNode.challenge!.type = 'hash-preimage';
+
       mockValidate(ctx, {
         type: 'challenge:solution',
         nodeId: unclaimedNode.nodeId,
