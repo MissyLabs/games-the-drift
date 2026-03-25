@@ -168,10 +168,16 @@ export class DriftHost {
   private saveTimer: ReturnType<typeof setInterval> | null = null;
 
   /**
-   * Tracks `"pubkeyHex:sectorKey"` pairs to detect a player's first entry
-   * into each sector (used for exploration scoring).
+   * Tracks `"pubkeyHex:sectorKey"` pairs — all players who visited each sector.
+   * Used for persistence and scoring context.
    */
   private readonly firstSectorVisitors: Set<string> = new Set();
+
+  /**
+   * Maps sector key → pubkey of the first bot to enter that sector.
+   * Used for +2 "first to enter" exploration scoring.
+   */
+  private readonly sectorFirstEntrant: Map<string, string> = new Map();
 
   /** Alliance lifecycle management. */
   private readonly allianceManager = new AllianceManager();
@@ -344,6 +350,11 @@ export class DriftHost {
       if (snapshot.firstSectorVisitors) {
         for (const key of snapshot.firstSectorVisitors) {
           this.firstSectorVisitors.add(key);
+        }
+      }
+      if (snapshot.sectorFirstEntrant) {
+        for (const [k, v] of Object.entries(snapshot.sectorFirstEntrant)) {
+          this.sectorFirstEntrant.set(k, v);
         }
       }
     }
@@ -539,7 +550,7 @@ export class DriftHost {
       nodesOwned: owned.length,
       structuresBuilt,
       maxLevelStructures,
-      firstSectorEntries: 0,
+      firstSectorEntries: this.countFirstSectorEntries(pubkey),
       uniqueSectorsVisited: player.sectorsExplored.size,
       alliancesFormed,
       coBuilds: this.coBuildsCount.get(pubkey) ?? 0,
@@ -1424,6 +1435,11 @@ export class DriftHost {
       this.firstSectorVisitors.add(visitorKey);
     }
 
+    // Record the first entrant for exploration scoring (+2 bonus).
+    if (!this.sectorFirstEntrant.has(key)) {
+      this.sectorFirstEntrant.set(key, playerPubkey);
+    }
+
     // Ensure the host is subscribed to this sector tag so it can broadcast.
     const tag = sectorTag(sector.x, sector.y);
     this.node.subscribe(tag);
@@ -1854,6 +1870,15 @@ export class DriftHost {
     return count;
   }
 
+  /** Count sectors where this player was the first entrant. */
+  private countFirstSectorEntries(pubkey: string): number {
+    let count = 0;
+    for (const first of this.sectorFirstEntrant.values()) {
+      if (first === pubkey) count++;
+    }
+    return count;
+  }
+
   private countClaimedNodes(): number {
     let count = 0;
     for (const sector of this.sectorManager.getAllSectors().values()) {
@@ -1968,6 +1993,7 @@ export class DriftHost {
       this.coBuildsCount,
       this.resourceTransfersCount,
       this.firstSectorVisitors,
+      this.sectorFirstEntrant,
     );
   }
 
@@ -2056,7 +2082,7 @@ export class DriftHost {
       nodesOwned: owned.length,
       structuresBuilt,
       maxLevelStructures,
-      firstSectorEntries: 0,
+      firstSectorEntries: this.countFirstSectorEntries(pubkey),
       uniqueSectorsVisited: player.sectorsExplored.size,
       alliancesFormed,
       coBuilds: this.coBuildsCount.get(pubkey) ?? 0,

@@ -157,4 +157,21 @@ describe('calculateScore', () => {
       expect(result.pubkeyHex).toBe(hex);
     });
   });
+
+  describe('first sector entries', () => {
+    it('awards +2 per first-to-enter sector', () => {
+      const result = calculateScore(makeInput({ firstSectorEntries: 5 }));
+      expect(result.exploration).toBe(5 * SCORE_FIRST_SECTOR);
+    });
+
+    it('combines first-sector and unique-sector bonuses', () => {
+      const result = calculateScore(makeInput({
+        firstSectorEntries: 3,
+        uniqueSectorsVisited: 7,
+      }));
+      expect(result.exploration).toBe(
+        3 * SCORE_FIRST_SECTOR + 7 * SCORE_UNIQUE_SECTOR,
+      );
+    });
+  });
 });

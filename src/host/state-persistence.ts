@@ -38,6 +38,8 @@ export interface GameSnapshot {
   resourceTransfersCount?: Record<string, number>;
   /** "pubkey:sectorKey" pairs tracking first-to-enter for exploration scoring. */
   firstSectorVisitors?: string[];
+  /** Maps sectorKey → pubkey of first entrant (for +2 exploration scoring). */
+  sectorFirstEntrant?: Record<string, string>;
 }
 
 interface SerializedSector {
@@ -108,6 +110,7 @@ export class StatePersistence {
     coBuildsCount?: Map<string, number>,
     resourceTransfersCount?: Map<string, number>,
     firstSectorVisitors?: Set<string>,
+    sectorFirstEntrant?: Map<string, string>,
   ): Promise<void> {
     const snapshot: GameSnapshot = {
       version: 1,
@@ -159,6 +162,7 @@ export class StatePersistence {
       coBuildsCount: coBuildsCount ? Object.fromEntries(coBuildsCount) : undefined,
       resourceTransfersCount: resourceTransfersCount ? Object.fromEntries(resourceTransfersCount) : undefined,
       firstSectorVisitors: firstSectorVisitors ? [...firstSectorVisitors] : undefined,
+      sectorFirstEntrant: sectorFirstEntrant ? Object.fromEntries(sectorFirstEntrant) : undefined,
     };
 
     try {
