@@ -368,4 +368,30 @@ describe('StatePersistence', () => {
 
     await rm(dir, { recursive: true });
   });
+
+  it('persists and restores firstSectorVisitors for exploration scoring', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'drift-persist-visitors-'));
+    const persistence = new StatePersistence(dir);
+
+    const sectors = generateWorld(TEST_SEED);
+    const players = new Map<string, PlayerState>();
+    const alliances = new Map<string, Alliance>();
+    const buildQueue = new Map();
+
+    const visitors = new Set([`${PUBKEY_A}:0,0`, `${PUBKEY_B}:1,0`]);
+
+    await persistence.save(
+      TEST_SEED, 50, sectors, players, alliances, buildQueue,
+      undefined, undefined, undefined, visitors,
+    );
+
+    const snapshot = await persistence.load();
+    expect(snapshot).not.toBeNull();
+    expect(snapshot!.firstSectorVisitors).toEqual(
+      expect.arrayContaining([`${PUBKEY_A}:0,0`, `${PUBKEY_B}:1,0`]),
+    );
+    expect(snapshot!.firstSectorVisitors).toHaveLength(2);
+
+    await rm(dir, { recursive: true });
+  });
 });
