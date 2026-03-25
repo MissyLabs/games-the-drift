@@ -38,11 +38,22 @@
    - DM queue drained during graceful shutdown before final state save
    - Player bot auto-triggers reconnect from action loop when host is lost
 
-7. **Test expansion**: 559 → 594 tests (+35)
+7. **Scoring counter persistence**:
+   - coBuildsCount and resourceTransfersCount now survive crash recovery
+   - firstSectorVisitors set persisted for exploration scoring accuracy
+   - Previously these were lost on host restart, causing score drift
+
+8. **Code quality**:
+   - Extracted optimization challenge magic numbers to named constants
+   - Fixed bare catch in craft DM send (now logs errors)
+   - Added --data CLI option to player bot
+
+9. **Test expansion**: 559 → 596 tests (+37)
    - 12 concurrency tests (DM queue, tick overlap, configurable radius, atomicity)
    - 17 reputation tests (ledger derivation, determinism, edge cases)
    - 2 host stats tests
    - 4 edge case tests (resource overflow, decay, build queue)
+   - 2 state persistence tests (scoring counters, first visitors)
 
 ### Completed Components
 
@@ -127,11 +138,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 594/594 passing (28 test files)
+- Tests: 596/596 passing (28 test files)
 - Leyline SDK: built and integrated
-- Commits: 74 on master
-- Source: 18 files, ~7,100 lines
-- Tests: 28 files, ~8,662 lines
+- Commits: 81 on master
+- Source: 18 files, ~7,200 lines
+- Tests: 28 files, ~8,714 lines
 
 ### Remaining Work for Future Sessions
 1. Performance profiling under load
