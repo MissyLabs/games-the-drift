@@ -18,32 +18,19 @@ import { DmValidator } from './dm-validator.js';
 import { AllianceManager } from './alliance-manager.js';
 import { ScoreManager } from './score-manager.js';
 import { PlayerManager } from './player-manager.js';
+import { DmDispatcher, type DmDispatchContext } from './dm-dispatcher.js';
 import { Logger } from '../shared/logger.js';
 import type {
   PlayerState,
   SectorState,
-  NodeState,
   Coords,
   GameConfig,
-  ResourceInventory,
   StructureType,
-  WorldInitPayload,
-  SectorStatePayload,
   PlayerJoinPayload,
-  ChallengeSolutionPayload,
-  BuildRequestPayload,
-  NodeClaimedPayload,
   LedgerEntry,
   PlayerScore,
   Alliance,
-
-  AllianceAcceptPayload,
-  AllianceLeavePayload,
-  ResourceTransferPayload,
-  SectorEnterPayload,
-  CraftRequestPayload,
 } from '../shared/types.js';
-import { RESOURCE_TYPES } from '../shared/types.js';
 import {
   GAME_TAG,
   SPECTATE_TAG,
@@ -53,29 +40,19 @@ import {
   DECAY_THRESHOLD,
   MAX_STRUCTURES_PER_NODE,
   CHALLENGE_DIFFICULTY_BASE,
-  EXTRACTOR_BUILD_COST,
-  CRAFTING_RECIPES,
-  MAX_RESOURCE_BALANCE,
-
 } from '../shared/constants.js';
 import {
   encodePayload,
   decodePayload,
   createWorldInit,
-  createNodeClaimed,
-  createBuildRejected,
-  createAlreadyClaimed,
   createTickUpdate,
-  createCraftRejected,
 } from '../shared/messages.js';
 import { generateWorld, generateSeed } from './world-generator.js';
-import { verifySolution, verifyAnySolution } from './challenge-generator.js';
-import { SectorManager, getBuildCost } from './sector-manager.js';
+import { SectorManager } from './sector-manager.js';
 import { TickProcessor } from './tick-processor.js';
 import { SpectatorPublisher } from './spectator-publisher.js';
 import { StatePersistence, type GameSnapshot } from './state-persistence.js';
 import { TickResultHandler, type TickResultContext } from './tick-result-handler.js';
-// scoring is now handled by ScoreManager
 
 // ---------------------------------------------------------------------------
 // Public options type
@@ -148,6 +125,7 @@ export class DriftHost {
   private tickProcessor!: TickProcessor;
   private spectator!: SpectatorPublisher;
   private readonly dmValidator: DmValidator;
+  private readonly dmDispatcher = new DmDispatcher();
   private readonly tickResultHandler = new TickResultHandler();
 
   // -------------------------------------------------------------------------
@@ -213,15 +191,15 @@ export class DriftHost {
         // Serialize DM processing to prevent race conditions (e.g. two
         // simultaneous challenge solutions for the same node).
         this.dmQueue = this.dmQueue.then(
-          () => this.handleDirectMessage(envelope),
-          () => this.handleDirectMessage(envelope),
+          () => this.dmDispatcher.dispatch(envelope, this.buildDmContext()),
+          () => this.dmDispatcher.dispatch(envelope, this.buildDmContext()),
         );
       },
       onPeerConnected: (peerId: string) => {
         this.log.info(` Peer connected: ${peerId}`);
       },
       onPeerDisconnected: (peerId: string) => {
-        this.handlePeerDisconnect(peerId);
+        this.dmDispatcher.handlePeerDisconnect(peerId, this.buildDmContext());
       },
     };
 
@@ -654,681 +632,27 @@ export class DriftHost {
     }
   }
 
-  // -------------------------------------------------------------------------
-  // Private: direct-message dispatch
-  // -------------------------------------------------------------------------
-
-  /**
-   * Dispatch incoming encrypted DMs to the appropriate handler based on the
-   * `type` discriminant in the decoded payload.
-   *
-   * @param envelope - Raw DM envelope from Leyline.
-   */
-  private async handleDirectMessage(envelope: DirectEnvelope): Promise<void> {
-    try {
-      const senderPubkey = envelope.senderPubkeyHex ?? '';
-
-      // Run the unified validation pipeline (dedup, decode, cooldown,
-      // timestamp, signature, field validation).
-      const result = await this.dmValidator.validate(envelope.payload, senderPubkey);
-      if (!result.valid) {
-        if (result.reason !== 'duplicate') {
-          this.log.warn(` DM rejected from ${senderPubkey.slice(0, 16)}...: ${result.reason}`);
-        }
-        return;
-      }
-
-      const payload = result.payload!;
-
-      // Security: verify sender is a registered player for all DM types.
-      if (!this.players.has(senderPubkey)) {
-        this.log.warn(` DM from unregistered player: ${senderPubkey.slice(0, 16)}...`);
-        return;
-      }
-
-      switch (payload.type) {
-        case 'challenge:solution': {
-          // Verify claimed solver matches envelope sender
-          const solPayload = payload as unknown as ChallengeSolutionPayload;
-          if (solPayload.solverPubkeyHex && solPayload.solverPubkeyHex !== senderPubkey) {
-            this.log.warn(` Solver pubkey mismatch: claimed ${solPayload.solverPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
-
-            return;
-          }
-          await this.handleChallengeSolution(
-            solPayload,
-            envelope.senderPeerId,
-            senderPubkey,
-          );
-          break;
-        }
-
-        case 'build:request': {
-          // Verify claimed builder matches envelope sender
-          const buildPayload = payload as unknown as BuildRequestPayload;
-          if (buildPayload.builderPubkeyHex && buildPayload.builderPubkeyHex !== senderPubkey) {
-            this.log.warn(` Builder pubkey mismatch: claimed ${buildPayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
-
-            return;
-          }
-          await this.handleBuildRequest(
-            buildPayload,
-            envelope.senderPeerId,
-            senderPubkey,
-          );
-          break;
-        }
-
-        case 'sector:enter': {
-          const enterPayload = payload as unknown as SectorEnterPayload;
-          // Verify claimed player matches envelope sender
-          if (enterPayload.playerPubkeyHex && enterPayload.playerPubkeyHex !== senderPubkey) {
-            this.log.warn(` Sector enter pubkey mismatch`);
-            return;
-          }
-          this.handleSectorEnter(
-            enterPayload.sector,
-            senderPubkey, // Use envelope-authenticated pubkey, not claimed
-          );
-          break;
-        }
-
-        case 'alliance:accept':
-          await this.handleAllianceAccept(
-            payload as unknown as AllianceAcceptPayload,
-            senderPubkey,
-          );
-          break;
-
-        case 'resource:transfer':
-          await this.handleResourceTransfer(
-            payload as unknown as ResourceTransferPayload,
-            senderPubkey,
-            envelope.senderPeerId,
-          );
-          break;
-
-        case 'alliance:leave':
-          await this.handleAllianceLeave(
-            payload as unknown as AllianceLeavePayload,
-            senderPubkey,
-          );
-          break;
-
-        case 'upgrade:request': {
-          const upgradePayload = payload as unknown as { type: string; nodeId: string; sector: Coords; structureIndex: number; builderPubkeyHex: string };
-          if (upgradePayload.builderPubkeyHex && upgradePayload.builderPubkeyHex !== senderPubkey) {
-            this.log.warn(` Upgrade pubkey mismatch: claimed ${upgradePayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
-            return;
-          }
-          await this.handleUpgradeRequest(
-            upgradePayload,
-            envelope.senderPeerId,
-            senderPubkey,
-          );
-          break;
-        }
-
-        case 'craft:request': {
-          const craftPayload = payload as unknown as CraftRequestPayload;
-          if (craftPayload.crafterPubkeyHex && craftPayload.crafterPubkeyHex !== senderPubkey) {
-            this.log.warn(` Crafter pubkey mismatch`);
-
-            return;
-          }
-          await this.handleCraftRequest(
-            craftPayload,
-            envelope.senderPeerId,
-            senderPubkey,
-          );
-          break;
-        }
-
-        default:
-          this.log.warn(` Unknown DM type: ${payload.type}`);
-      }
-    } catch (err) {
-      this.log.error('Error handling DM', { error: String(err) });
-    }
-  }
-
-  // NOTE: DM validation (dedup, cooldowns, rate limiting, signature
-  // verification) is handled by this.dmValidator (see dm-validator.ts).
-  // NOTE: Scoring state (co-builds, transfers, first-sector-entrants) is
-  // managed by this.scoreManager (see score-manager.ts).
-  // NOTE: Player lifecycle (join, leave, sector enter, rate limiting) is
-  // managed by this.playerManager (see player-manager.ts).
-
-
-  // -------------------------------------------------------------------------
-  // Private: alliance handling
-  // -------------------------------------------------------------------------
-
-  /**
-   * Process an `alliance:accept` DM. Both proposer and accepter must be
-   * registered players. Creates a new Alliance and records it on the ledger.
-   */
-  private async handleAllianceAccept(
-    payload: AllianceAcceptPayload,
-    senderPubkey: string,
-  ): Promise<void> {
-    const accepter = senderPubkey;
-    const proposer = payload.proposerPubkeyHex;
-
-    if (!this.players.has(accepter) || !this.players.has(proposer)) {
-      this.log.warn(' Alliance accept: one or both players not found');
-      return;
-    }
-
-    const result = this.allianceManager.formAlliance(
-      proposer, accepter, payload.allianceName, payload.terms, this.currentTick,
-    );
-    if (!result.success) {
-      this.log.warn(` Alliance rejected: ${result.error}`);
-      return;
-    }
-
-    const alliance = result.alliance!;
-
-    // Record on ledger
-    await this.recordLedgerEntry({
-      type: 'drift:alliance',
-      tick: this.currentTick,
-      timestamp: Date.now(),
-      data: {
-        allianceId: alliance.id,
-        name: alliance.name,
-        members: alliance.members,
-        terms: alliance.terms,
-      },
-      signature: '',
-    });
-
-    // Broadcast on game tag
-    await this.node.broadcast([GAME_TAG], encodePayload({
-      type: 'alliance:formed',
-      allianceId: alliance.id,
-      name: alliance.name,
-      members: alliance.members,
-      tick: this.currentTick,
-    }));
-
-    // Spectator event
-    const sectorsCovered = new Set<string>();
-    for (const member of alliance.members) {
-      const player = this.players.get(member);
-      if (player) {
-        for (const s of player.sectorsExplored) sectorsCovered.add(s);
-      }
-    }
-    await this.spectator.allianceFormed(
-      alliance.name, alliance.members, sectorsCovered.size, this.currentTick,
-    );
-
-    this.log.info(` Alliance "${alliance.name}" formed: ${alliance.members.map(m => m.slice(0, 8)).join(', ')}`);
-  }
-
-  /**
-   * Process an `alliance:leave` DM. Removes the player from the alliance.
-   * If only one member remains, the alliance is dissolved.
-   */
-  private async handleAllianceLeave(
-    payload: AllianceLeavePayload,
-    senderPubkey: string,
-  ): Promise<void> {
-    const result = this.allianceManager.leaveAlliance(senderPubkey, payload.allianceName);
-    if (!result) {
-      this.log.warn(` Alliance leave: player not in "${payload.allianceName}"`);
-      return;
-    }
-
-    const { alliance, dissolved } = result;
-    if (dissolved) {
-      this.log.info(` Alliance "${alliance.name}" dissolved (${senderPubkey.slice(0, 8)}... left)`);
-    } else {
-      this.log.info(` ${senderPubkey.slice(0, 8)}... left alliance "${alliance.name}"`);
-    }
-
-    // Record on ledger
-    await this.recordLedgerEntry({
-      type: 'drift:alliance',
-      tick: this.currentTick,
-      timestamp: Date.now(),
-      data: {
-        action: 'leave',
-        allianceName: alliance.name,
-        allianceId: alliance.id,
-        leaver: senderPubkey,
-        remainingMembers: alliance.members,
-      },
-      signature: '',
-    });
-  }
-
-  /**
-   * Process a `resource:transfer` DM. Sender and recipient must be in the
-   * same alliance or the same sector.
-   */
-  private async handleResourceTransfer(
-    payload: ResourceTransferPayload,
-    senderPubkey: string,
-    senderPeerId: string,
-  ): Promise<void> {
-    const sender = this.players.get(senderPubkey);
-    const recipient = this.players.get(payload.recipientPubkeyHex);
-
-    if (!sender || !recipient) {
-      await this.node.sendDirect(senderPeerId, encodePayload(
-        createBuildRejected('', 'Sender or recipient not found'),
-      ), senderPubkey);
-      return;
-    }
-
-    // Check alliance or same-sector requirement
-    const inAlliance = this.allianceManager.areAllied(senderPubkey, payload.recipientPubkeyHex);
-    const inSameSector = [...sender.subscribedSectors].some(
-      s => recipient.subscribedSectors.has(s),
-    );
-
-    if (!inAlliance && !inSameSector) {
-      await this.node.sendDirect(senderPeerId, encodePayload(
-        createBuildRejected('', 'Must be in same alliance or sector to transfer'),
-      ), senderPubkey);
-      return;
-    }
-
-    // Validate resource keys and transfer amounts
-    const validResourceKeys = new Set<string>(RESOURCE_TYPES);
-    for (const [resource, amount] of Object.entries(payload.resources)) {
-      // Reject unknown resource keys to prevent prototype pollution
-      if (!validResourceKeys.has(resource)) {
-        await this.node.sendDirect(senderPeerId, encodePayload(
-          createBuildRejected('', `Unknown resource type: ${resource}`),
-        ), senderPubkey);
-        return;
-      }
-      // Validate amounts are positive integers
-      if (typeof amount !== 'number' || amount <= 0 || !Number.isInteger(amount)) {
-        await this.node.sendDirect(senderPeerId, encodePayload(
-          createBuildRejected('', `Invalid transfer amount for ${resource}`),
-        ), senderPubkey);
-        return;
-      }
-    }
-
-    // Verify sender has sufficient resources
-    for (const [resource, amount] of Object.entries(payload.resources)) {
-      if ((sender.inventory[resource] ?? 0) < amount) {
-        await this.node.sendDirect(senderPeerId, encodePayload(
-          createBuildRejected('', `Insufficient ${resource}`),
-        ), senderPubkey);
-        return;
-      }
-    }
-
-    // Execute transfer (capped at MAX_RESOURCE_BALANCE for recipient)
-    for (const [resource, amount] of Object.entries(payload.resources)) {
-      sender.inventory[resource] = (sender.inventory[resource] ?? 0) - amount;
-      recipient.inventory[resource] = Math.min(
-        MAX_RESOURCE_BALANCE,
-        (recipient.inventory[resource] ?? 0) + amount,
-      );
-    }
-
-    // Record on ledger
-    await this.recordLedgerEntry({
-      type: 'drift:transfer',
-      tick: this.currentTick,
-      timestamp: Date.now(),
-      data: {
-        sender: senderPubkey,
-        recipient: payload.recipientPubkeyHex,
-        resources: payload.resources,
-      },
-      signature: '',
-    });
-
-    // Track resource transfers for scoring
-    this.scoreManager.incrementResourceTransfers(senderPubkey);
-
-    // Publish spectator event
-    await this.spectator.resourceTransferred(
-      senderPubkey, payload.recipientPubkeyHex, payload.resources, this.currentTick,
-    );
-
-    this.log.info(` Resource transfer: ${senderPubkey.slice(0, 8)}... -> ${payload.recipientPubkeyHex.slice(0, 8)}...`);
-  }
-
-  // -------------------------------------------------------------------------
-  // Private: challenge solution
-  // -------------------------------------------------------------------------
-
-  /**
-   * Process a `challenge:solution` DM.
-   *
-   * Validates the solution against the node's current challenge, marks the
-   * node as claimed, broadcasts a `node:claimed` event on the sector tag, and
-   * records a `drift:claim` ledger entry.
-   *
-   * @param payload      - Decoded solution payload.
-   * @param senderPeerId - Leyline peer ID of the sender (for DM replies).
-   * @param senderPubkey - Hex public key of the sender.
-   */
-  private async handleChallengeSolution(
-    payload: ChallengeSolutionPayload,
-    senderPeerId: string,
-    senderPubkey: string,
-  ): Promise<void> {
-    const found = this.sectorManager.findNode(payload.nodeId);
-
-    if (!found) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(createBuildRejected(payload.nodeId, 'Node not found')),
-        senderPubkey,
-      );
-      return;
-    }
-
-    // Already owned by someone -- reply with the current owner.
-    if (found.node.owner !== null) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(createAlreadyClaimed(payload.nodeId, found.node.owner)),
-        senderPubkey,
-      );
-      return;
-    }
-
-    // The node should always have an active challenge when unclaimed.
-    if (found.node.challenge === null) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(
-          createBuildRejected(payload.nodeId, 'No active challenge'),
-        ),
-        senderPubkey,
-      );
-      return;
-    }
-
-    const valid = verifyAnySolution(
-      found.node.challenge,
-      payload.solution.preimage,
-      payload.solution.nonce,
-    );
-
-    if (!valid) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(createBuildRejected(payload.nodeId, 'Invalid solution')),
-        senderPubkey,
-      );
-      return;
-    }
-
-    // Accept the claim.
-    const claimerPubkey = payload.solverPubkeyHex || senderPubkey;
-    const challengeType = found.node.challenge.type ?? 'hash-preimage';
-    this.sectorManager.claimNode(payload.nodeId, claimerPubkey);
-
-    // Update the player's owned-nodes set.
-    const player = this.players.get(claimerPubkey);
-    if (player) {
-      player.nodesOwned.add(payload.nodeId);
-    }
-
-    // Broadcast the claim event on the sector's pub/sub tag.
-    const claimedEvent = createNodeClaimed(
-      payload.nodeId,
-      payload.sector,
-      claimerPubkey,
-      this.currentTick,
-      challengeType,
-    );
-    const tag = sectorTag(payload.sector.x, payload.sector.y);
-    await this.node.broadcast([tag], encodePayload(claimedEvent));
-
-    // Persist the claim to the shared ledger.
-    await this.recordLedgerEntry({
-      type: 'drift:claim',
-      tick: this.currentTick,
-      timestamp: Date.now(),
-      data: {
-        nodeId: payload.nodeId,
-        sector: payload.sector,
-        owner: claimerPubkey,
-        challengeType,
-      },
-      signature: '',
-    });
-
-    // Publish spectator event.
-    const totalClaims = player?.nodesOwned.size ?? 1;
-    await this.spectator.territoryClaimed(
-      payload.sector,
-      payload.nodeId,
-      claimerPubkey,
-      found.node.resource,
-      this.currentTick,
-      totalClaims,
-    );
-
-    this.log.info(
-      ` Node ${payload.nodeId} claimed by ` +
-        `${claimerPubkey.slice(0, 16)}...`,
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // Private: build request
-  // -------------------------------------------------------------------------
-
-  /**
-   * Process a `build:request` DM.
-   *
-   * Validates ownership, resource balance, and capacity, then enqueues the
-   * build in the SectorManager and deducts the resource cost.
-   *
-   * @param payload      - Decoded build request payload.
-   * @param senderPeerId - Leyline peer ID of the sender.
-   * @param senderPubkey - Hex public key of the sender.
-   */
-  private async handleBuildRequest(
-    payload: BuildRequestPayload,
-    senderPeerId: string,
-    senderPubkey: string,
-  ): Promise<void> {
-    const builderPubkey = payload.builderPubkeyHex || senderPubkey;
-    const player = this.players.get(builderPubkey);
-
-    if (!player) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(
-          createBuildRejected(payload.nodeId, 'Player not found'),
-        ),
-        senderPubkey,
-      );
-      return;
-    }
-
-    // Determine structure type and costs
-    const structureType = payload.structure || 'extractor';
-    const cost = getBuildCost(structureType);
-
-    // Enforce resource cost before attempting the build.
-    for (const [resource, amount] of Object.entries(cost)) {
-      if ((player.inventory[resource] ?? 0) < amount) {
-        await this.node.sendDirect(
-          senderPeerId,
-          encodePayload(
-            createBuildRejected(payload.nodeId, `Insufficient ${resource}`),
-          ),
-          senderPubkey,
-        );
-        return;
-      }
-    }
-
-    // Attempt to enqueue the build.  SectorManager returns an error string on
-    // failure (not the owner, max structures, already building, etc.).
-    const error = this.sectorManager.startBuild(payload.nodeId, builderPubkey, structureType);
-    if (error !== null) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(createBuildRejected(payload.nodeId, error)),
-        senderPubkey,
-      );
-      return;
-    }
-
-    // Deduct the resource cost only after a successful enqueue.
-    for (const [resource, amount] of Object.entries(cost)) {
-      player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
-    }
-
-    this.log.info(
-      ` Build started on ${payload.nodeId} by ` +
-        `${builderPubkey.slice(0, 16)}...`,
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // Private: upgrade request
-  // -------------------------------------------------------------------------
-
-  /**
-   * Handle an `upgrade:request` DM to upgrade an existing structure's level.
-   */
-  private async handleUpgradeRequest(
-    payload: { nodeId: string; sector: Coords; structureIndex: number; builderPubkeyHex: string },
-    senderPeerId: string,
-    senderPubkey: string,
-  ): Promise<void> {
-    const builderPubkey = payload.builderPubkeyHex || senderPubkey;
-    const player = this.players.get(builderPubkey);
-
-    if (!player) {
-      await this.node.sendDirect(senderPeerId, encodePayload(
-        createBuildRejected(payload.nodeId, 'Player not found'),
-      ), senderPubkey);
-      return;
-    }
-
-    const result = this.sectorManager.startUpgrade(
-      payload.nodeId, builderPubkey, payload.structureIndex,
-    );
-
-    if (result.error) {
-      await this.node.sendDirect(senderPeerId, encodePayload(
-        createBuildRejected(payload.nodeId, result.error),
-      ), senderPubkey);
-      return;
-    }
-
-    // Check and deduct resources
-    const cost = result.cost!;
-    for (const [resource, amount] of Object.entries(cost)) {
-      if ((player.inventory[resource] ?? 0) < amount) {
-        // Rollback: remove from build queue
-        this.sectorManager.getBuildQueue().delete(payload.nodeId);
-        await this.node.sendDirect(senderPeerId, encodePayload(
-          createBuildRejected(payload.nodeId, `Insufficient ${resource} for upgrade`),
-        ), senderPubkey);
-        return;
-      }
-    }
-
-    for (const [resource, amount] of Object.entries(cost)) {
-      player.inventory[resource] = (player.inventory[resource] ?? 0) - amount;
-    }
-
-    this.log.info(
-      ` Upgrade started on ${payload.nodeId}[${payload.structureIndex}] by ${builderPubkey.slice(0, 16)}...`,
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // Private: craft request
-  // -------------------------------------------------------------------------
-
-  /**
-   * Handle a `craft:request` DM to start a crafting operation at a node.
-   */
-  private async handleCraftRequest(
-    payload: CraftRequestPayload,
-    senderPeerId: string,
-    senderPubkey: string,
-  ): Promise<void> {
-    const crafterPubkey = payload.crafterPubkeyHex || senderPubkey;
-
-    const error = this.tickProcessor.startCraft(
-      payload.recipeId,
-      payload.nodeId,
-      `${payload.sector.x},${payload.sector.y}`,
-      crafterPubkey,
-    );
-
-    if (error !== null) {
-      await this.node.sendDirect(
-        senderPeerId,
-        encodePayload(createCraftRejected(payload.recipeId, error)),
-        senderPubkey,
-      );
-      return;
-    }
-
-    this.log.info(
-      ` Craft started: ${payload.recipeId} at ${payload.nodeId} ` +
-        `by ${crafterPubkey.slice(0, 16)}...`,
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // Private: sector enter
-  // -------------------------------------------------------------------------
-
-  /**
-   * Handle a `sector:enter` DM.
-   *
-   * Subscribes the host to the sector's pub/sub tag (if not already), records
-   * the sector as explored by this player, and broadcasts the current sector
-   * state to all subscribers.
-   *
-   * @param sector        - Grid coordinates of the entered sector.
-   * @param playerPubkey  - Hex public key of the entering player.
-   */
-  private handleSectorEnter(sector: Coords, playerPubkey: string): void {
-    const key = `${sector.x},${sector.y}`;
-    const sectorState = this.sectorManager.getSector(sector);
-
-    const result = this.playerManager.trySectorEnter(
-      playerPubkey, key, sectorState !== null && sectorState !== undefined, this.currentTick,
-    );
-
-    if (!result.allowed) return;
-
-    // Notify spectators of first-time sector discovery.
-    if (result.isFirstVisit && this.spectator && sectorState) {
-      void this.spectator.sectorDiscovered(
-        sector,
-        playerPubkey,
-        sectorState.terrain,
-        this.currentTick,
-        this.sectorManager.getMaterialisedCount(),
-      );
-    }
-
-    // Track first-sector-entrant for exploration scoring (+2 bonus).
-    this.scoreManager.recordSectorEntry(playerPubkey, key);
-
-    // Ensure the host is subscribed to this sector tag so it can broadcast.
-    const tag = sectorTag(sector.x, sector.y);
-    this.node.subscribe(tag);
-
-    // Send the current sector state immediately.
-    void this.broadcastSectorState(sector);
+  // NOTE: DM dispatch, validation, and all DM-specific handlers (challenge
+  // solutions, build requests, alliance ops, resource transfers, sector enter,
+  // crafting, upgrades, peer disconnect) are delegated to the DmDispatcher
+  // module (see dm-dispatcher.ts).
+
+  /** Build a DmDispatchContext snapshot for the dispatcher. */
+  private buildDmContext(): DmDispatchContext {
+    return {
+      node: this.node,
+      players: this.players,
+      sectorManager: this.sectorManager,
+      allianceManager: this.allianceManager,
+      scoreManager: this.scoreManager,
+      playerManager: this.playerManager,
+      tickProcessor: this.tickProcessor,
+      spectator: this.spectator,
+      dmValidator: this.dmValidator,
+      log: this.log,
+      currentTick: this.currentTick,
+      recordLedgerEntry: (entry) => this.recordLedgerEntry(entry),
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -1344,8 +668,8 @@ export class DriftHost {
     const sector = this.sectorManager.getSector(coords);
     if (!sector) return;
 
-    const payload: SectorStatePayload = {
-      type: 'sector:state',
+    const payload = {
+      type: 'sector:state' as const,
       sector: coords,
       tick: this.currentTick,
       nodes: sector.nodes,
@@ -1355,55 +679,6 @@ export class DriftHost {
 
     const tag = sectorTag(coords.x, coords.y);
     await this.node.broadcast([tag], encodePayload(payload));
-  }
-
-  // -------------------------------------------------------------------------
-  // Private: peer disconnect handling
-  // -------------------------------------------------------------------------
-
-  /**
-   * Handle a peer disconnection event from the transport layer.
-   *
-   * When a peer disconnects unexpectedly (network failure, crash), mark the
-   * player as inactive by clearing their subscribed sectors so the decay
-   * system will eventually reclaim their structures. The player state is
-   * preserved so they can reconnect and resume with their inventory intact.
-   */
-  private handlePeerDisconnect(peerId: string): void {
-    const result = this.playerManager.handleDisconnect(peerId, this.currentTick);
-    if (!result) return;
-
-    const { pubkey, player } = result;
-
-    // Publish disconnect to spectators
-    if (this.spectator) {
-      void this.spectator.playerDisconnected(pubkey, this.currentTick, player.nodesOwned.size);
-    }
-
-    // Cancel any pending builds for this player and refund resources
-    for (const [nodeId, entry] of this.sectorManager.getBuildQueue()) {
-      if (entry.builderPubkey === pubkey) {
-        for (const [resource, amount] of Object.entries(entry.resourceCost)) {
-          player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
-        }
-        this.sectorManager.getBuildQueue().delete(nodeId);
-        this.log.info(` Cancelled build on ${nodeId} for disconnected player`);
-      }
-    }
-
-    // Cancel pending crafts and refund inputs
-    for (const [key, job] of this.tickProcessor.getCraftQueue()) {
-      if (job.crafterPubkey === pubkey) {
-        const recipe = CRAFTING_RECIPES.find((r: { id: string }) => r.id === job.recipeId);
-        if (recipe) {
-          for (const [resource, amount] of Object.entries(recipe.inputs)) {
-            player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
-          }
-        }
-        this.tickProcessor.getCraftQueue().delete(key);
-        this.log.info(` Cancelled craft ${job.recipeId} for disconnected player`);
-      }
-    }
   }
 
   // -------------------------------------------------------------------------
