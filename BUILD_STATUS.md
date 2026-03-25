@@ -13,7 +13,7 @@
    - DriftPlayer now focused on lifecycle, sector entry, and reconnection
    - Context objects with getter/setter proxies for shared mutable state
 
-2. **Test expansion**: 1,542 → 1,719 tests (+177) across 8 new test files:
+2. **Test expansion**: 1,542 → 1,804 tests (+262) across 12 new test files:
    - player-message-handler.test.ts: 25 tests (tag dispatch, DM dispatch, alliance acceptance, decode errors)
    - player-action-engine.test.ts: 24 tests (preconditions, solving, build/upgrade/craft, alliances, exploration)
    - dm-dispatcher-edge-cases.test.ts: 18 tests (already-claimed, invalid solutions, transfer validation, disconnect)
@@ -22,6 +22,10 @@
    - tick-processor-comprehensive.test.ts: 40 tests (production, decay, builds, crafts, events, edge cases)
    - game-state-roundtrip.test.ts: 18 tests (complex state serialization, scoring, large state, versioning)
    - drift-host-stats-scoring.test.ts: 21 tests (stats, scoring computation, constructor options)
+   - player-reconnection.test.ts: 19 tests (guards, exponential backoff, max attempts, discovery edge cases)
+   - world-determinism-extended.test.ts: 20 tests (structural equality, seed divergence, lazy sectors, edge seeds)
+   - scoring-integration.test.ts: 31 tests (constants per PLAN.md, full scoring pipeline, persistence)
+   - alliance-lifecycle.test.ts: 15 tests (full lifecycle, expiry, non-transitive, three-member, size tracking)
 
 3. **Fixed flaky test**: dm-dispatcher-handlers.test.ts challenge solution test
    - Was non-deterministic because random seeds could generate optimization/pattern-match challenges
@@ -37,7 +41,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 1,719 tests, all passing (~22s)
+- [x] 1,804 tests, all passing (~23s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -123,11 +127,11 @@
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 1,719/1,719 passing (93 test files)
+- Tests: 1,804/1,804 passing (97 test files)
 - Leyline SDK: built and integrated
-- Commits: 170 on master
+- Commits: 173 on master
 - Source: 29 files, ~8,396 lines
-- Tests: 93 files, ~26,205 lines
+- Tests: 97 files, ~27,949 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
