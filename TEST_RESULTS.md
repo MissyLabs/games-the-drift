@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 422
-- **Passing**: 422
+- **Total Tests**: 500
+- **Passing**: 500
 - **Failing**: 0
-- **Test Files**: 18
-- **Duration**: ~1.5 seconds
-- **Last Run**: Session 3
+- **Test Files**: 22
+- **Duration**: ~1.8 seconds
+- **Last Run**: Session 4
 
 ## Test Files
 
@@ -16,11 +16,15 @@
 |------|-------|-------------|
 | alliance.test.ts | 45 | Alliance propose, accept, leave, expiry, resource sharing |
 | challenge.test.ts | 22 | SHA-256 hash preimage, difficulty, solution verification |
+| challenge-types.test.ts | 28 | Optimization, pattern-match, unified solver/verifier |
+| crafting.test.ts | 25 | Recipes, craft queue, validation, level gates, messages |
+| disconnect.test.ts | 13 | Decay, reconnect, cancellation, state preservation |
 | edge-cases.test.ts | 22 | Wall decay, simultaneous claims, repair, sector events |
 | game-logic-edge-cases.test.ts | 31 | Concurrent builds, overflow, multi-player, upgrades |
 | host.test.ts | 30 | DriftHost construction, defaults, accessors |
 | integration.test.ts | 15 | Full game flow: explore → solve → claim → build → score |
 | messages.test.ts | 22 | Canonical JSON, sign/verify, wire encoding |
+| multi-player-integration.test.ts | 9 | Competition, scoring, full game scenario |
 | player.test.ts | 27 | DriftPlayer construction, strategy modules |
 | player-bot.test.ts | 35 | Explorer, solver, builder autonomous behavior |
 | resource-transfer.test.ts | 14 | Transfer validation, balance updates |
@@ -40,6 +44,35 @@
 - Challenge system: 22 tests (difficulty, verification, dynamic scaling)
 - Sector management: 15 tests + 31 edge cases
 - Tick processing: 10 tests (resources, decay, builds)
+
+### Challenge Types (28 tests, Session 4)
+- generateTypedChallenge for all 3 types
+- chooseChallengeType determinism and distribution
+- evaluateOptimization scoring function
+- verifyOptimization and verifyPatternMatch
+- countPatternOccurrences
+- verifyAnySolution unified dispatcher
+- solveAnyChallenge unified solver
+- Mixed type generation in world generator
+
+### Crafting System (25 tests, Session 4)
+- CRAFTING_RECIPES definition and validation
+- startCraft validation (unknown recipe, wrong owner, missing structure, level, resources)
+- Craft completion via tick processing
+- Output resource delivery
+- Level-gated recipes (level 1, 2, 3)
+- Message factories (createCraftComplete, createCraftRejected)
+- Message validation for craft:request
+- Builder.decideCraft strategy
+
+### Disconnect/Reconnect (13 tests, Session 4)
+- Decay countdown after disconnect
+- Reconnect stops decay and starts repair
+- Build cancellation with resource refund
+- Craft cancellation with input refund
+- Player state preservation (inventory, nodes, sectors)
+- Multi-player disconnect independence
+- Simultaneous multi-player disconnect
 
 ### Scoring (14 tests)
 - Territory: nodes, structures, max-level bonus
@@ -76,22 +109,14 @@
 - Set serialization/deserialization
 - Empty state, overwrite, timestamp
 
-### Upgrades (10 tests)
-- Cost scaling per level
-- Completion and level increment
-- Max level enforcement
-- Level-scaled production rates
-
-### Edge Cases (22 tests)
-- Wall decay resistance
-- Simultaneous claims
-- Repair mechanics
-- Build edge cases (unclaimed, max, concurrent, wrong player)
-- Sector events
+### Integration (24 tests)
+- Full game lifecycle
+- Multi-player competition
+- Score calculation with real game data
 
 ## Build Status
 
 - TypeScript: compiles cleanly with `strict: true`
 - No type errors, no runtime warnings
-- 17 source files, ~5,500 lines
-- 18 test files, ~5,900 lines
+- 17 source files, ~6,200 lines
+- 22 test files, ~7,300 lines

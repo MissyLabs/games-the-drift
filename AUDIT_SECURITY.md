@@ -31,11 +31,13 @@
 - Challenges deterministically generated from seed + coords + tick
 
 ### Challenge Anti-Cheating
-- **Status**: IMPLEMENTED
+- **Status**: IMPLEMENTED + ENHANCED (Session 4)
 - Challenges include current tick, limiting pre-computation to 1 tick window
-- Solutions verified computationally by host (SHA-256 hash preimage)
+- Solutions verified computationally by host via `verifyAnySolution` dispatcher
+- Three challenge types: hash-preimage, optimization, pattern-match
 - Solutions submitted via encrypted DM (not public broadcast)
 - Already-claimed nodes reject duplicate solutions
+- Challenge type deterministically assigned from seed (not host-chosen)
 
 ### Replay Protection
 - **Status**: IMPLEMENTED (Session 3)
@@ -56,7 +58,7 @@
 - **Status**: IMPLEMENTED (Session 3)
 - `validateMessage()` checks required fields for each DM message type
 - Missing or invalid fields rejected before processing
-- Validation covers: challenge:solution, build:request, player:join, player:leave, alliance:accept, resource:transfer, upgrade:request
+- Validation covers: challenge:solution, build:request, player:join, player:leave, alliance:accept, resource:transfer, upgrade:request, craft:request
 
 ### Rate Limiting
 - **Status**: IMPLEMENTED + ENHANCED (Session 3)
@@ -72,6 +74,16 @@
 - DM handler verifies envelope senderPubkeyHex matches claimed pubkey in payload
 - Rejects DMs from unregistered players (except sector:enter for fresh joins)
 - Pubkey mismatches logged and counted toward rate limiting
+- Craft request crafter pubkey verified against envelope sender
+
+### Disconnect Handling
+- **Status**: IMPLEMENTED (Session 4)
+- Peer disconnect detected via MagicNode transport callback
+- In-progress builds cancelled with full resource refund
+- In-progress crafts cancelled with full input resource refund
+- Player state preserved for reconnection (inventory, nodes, explored sectors)
+- Subscribed sectors cleared to start decay countdown
+- No resource loss from unexpected disconnection
 
 ### Ledger Recording
 - **Status**: IMPLEMENTED

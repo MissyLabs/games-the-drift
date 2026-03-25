@@ -1,43 +1,41 @@
 # BUILD STATUS
 
-## Session 3 - 2026-03-25
+## Session 4 - 2026-03-25
 
-### Status: SECURITY HARDENED & TESTED
+### Status: FEATURE EXPANDED & HARDENED
 
-### What Changed in Session 3
+### What Changed in Session 4
 
-1. **Security hardening** (6 features):
-   - Replay protection: SHA-256 dedup cache with 2-minute expiry + 10K entry cap
-   - Nonce in all signed messages: 16-byte random hex via `generateNonce()`
-   - Application-level Ed25519 signature verification on host for all signed DM types
-   - Message timestamp validation: reject >2min stale or >30s future messages
-   - Message field validation: `validateMessage()` checks required fields per type
-   - Cooldown system: 30s cooldown after 10+ invalid requests per tick
+1. **Additional challenge types** (3 types total):
+   - Hash-preimage: original SHA-256 leading-zero-bits challenge (60% of nodes)
+   - Optimization: find input that minimizes a polynomial scoring function (25%)
+   - Pattern-match: find input whose hash contains a specific byte pattern (15%)
+   - Deterministic type selection from seed + node + tick
+   - Unified `verifyAnySolution` dispatcher and `solveAnyChallenge` solver
+   - `generateTypedChallenge` factory for all three types
 
-2. **Scoring accuracy** (3 fixes):
-   - Co-builds tracked per player and fed into scoring
-   - Resource transfers tracked per player and fed into scoring
-   - Max-level structures counted for bonus territory points
+2. **Crafting chain system** (4 recipes):
+   - smelt-ore: 5 ORE → 3 CRYSTAL (level 1 refinery, 2 ticks)
+   - refine-crystal: 10 CRYSTAL → 2 PLASMA (level 1 refinery, 2 ticks)
+   - synthesize-plasma: 8 CRYSTAL + 4 ORE → 3 PLASMA (level 2 refinery, 3 ticks)
+   - plasma-infusion: 5 PLASMA + 10 ORE → 15 CRYSTAL (level 3 refinery, 4 ticks)
+   - Craft queue in tick processor with timed completion
+   - Host handles craft:request DMs with validation
+   - Player bot auto-crafts when resources allow and output is scarce
+   - craft:request, craft:complete, craft:rejected message types
 
-3. **Spectator enrichment** (5 new events):
-   - `game:started` lifecycle event on lobby→active transition
-   - `game:stopped` lifecycle event with player/claim counts
-   - `player:reconnected` event with nodes still owned
-   - `resource:transferred` event for live transfer tracking
-   - `upgrade:completed` event (distinct from build:complete)
+3. **Disconnect/reconnect improvements**:
+   - Host detects peer disconnect via transport-layer callback
+   - Cancels in-progress builds with resource refund on disconnect
+   - Cancels in-progress crafts with input resource refund on disconnect
+   - Clears subscribed sectors to start decay countdown
+   - Preserves player state (inventory, nodes, explored sectors) for reconnect
+   - Reconnect resumes full play without data loss
 
-4. **Test expansion**: 311 → 434 tests (+123)
-   - 55 security tests (signatures, replay, timestamps, nonces, validation, cooldown, factories)
-   - 31 game logic edge case tests (concurrent builds, overflow, multi-player)
-   - 15 spectator event tests (all 16 event types with mock MagicNode)
-   - 11 state persistence roundtrip tests
-   - 9 multi-player integration tests (competition, scoring, full game scenario)
-   - 2 message factory tests
-
-5. **Code quality** (3 improvements):
-   - Moved SectorEnterPayload to shared types module (was inline in drift-host.ts)
-   - Added createSectorEnter message factory for consistency
-   - Added sector:enter to DriftMessageType union and message validation
+4. **Test expansion**: 434 → 500 tests (+66)
+   - 28 challenge type tests (all 3 types, solvers, verifiers, generation)
+   - 25 crafting tests (recipes, validation, completion, level-gates, messages)
+   - 13 disconnect tests (decay, reconnect, cancellation, state preservation)
 
 ### Completed Components
 
@@ -45,30 +43,31 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 434 tests, all passing (~1.5s)
+- [x] 500 tests, all passing (~1.8s)
 
 #### Shared Modules
-- [x] Types (55+ exports: game types, alliance types, sector events, upgrades)
-- [x] Constants (40+ exports: game mechanics, costs, tags, scoring, security)
+- [x] Types (65+ exports: game types, alliance types, sector events, upgrades, crafting)
+- [x] Constants (50+ exports: game mechanics, costs, tags, scoring, security, recipes)
 - [x] Message helpers with Ed25519 signing, canonical JSON, nonce, validation
 - [x] Scoring system (territory, exploration, cooperation — all active with real data)
 
 #### Host Bot (17 source files)
 - [x] DriftHost class (MagicNode composition, full game lifecycle)
-- [x] World generator (deterministic from seed, terrain-based resources)
-- [x] Challenge generator (SHA-256 hash preimage, dynamic difficulty)
+- [x] World generator (deterministic from seed, terrain-based resources, mixed challenge types)
+- [x] Challenge generator (3 types: hash-preimage, optimization, pattern-match)
 - [x] Sector manager (4 structure types, upgrades, dynamic build costs)
-- [x] Tick processor (level-scaled production, wall resistance, sector events)
+- [x] Tick processor (production, decay, builds, crafting, sector events)
 - [x] Spectator publisher (16 event types: territory, structures, alliances, leaderboard, lifecycle)
 - [x] State persistence (JSON snapshots for crash recovery)
 
 #### Player Bot
 - [x] DriftPlayer class (MagicNode composition, autonomous play)
 - [x] Explorer (sector navigation, unvisited preference)
-- [x] Solver (challenge solving, concurrency guard)
-- [x] Builder (multi-structure + upgrade strategy)
+- [x] Solver (multi-type challenge solving, concurrency guard)
+- [x] Builder (multi-structure + upgrade + crafting strategy)
 - [x] Alliance negotiation (auto-propose to nearby, auto-accept proposals)
 - [x] Upgrade requests (autonomous structure level upgrades)
+- [x] Crafting requests (autonomous recipe selection based on resource needs)
 
 #### Security (Session 3)
 - [x] Replay protection (SHA-256 dedup + nonce + timestamp validation)
@@ -87,31 +86,34 @@
 - [x] Wall decay resistance (50% reduction)
 - [x] Dynamic difficulty scaling (scales with active bots per sector)
 - [x] Sector events (storms, windfalls, rare nodes)
-- [x] Player reconnection handling
+- [x] Player reconnection handling with state preservation
+- [x] Disconnect handling with build/craft cancellation and resource refund
 - [x] Player leave with session summary
 - [x] Cooperation scoring (alliances, co-builds, transfers)
 - [x] Host crash recovery (state persistence)
 - [x] Spectator leaderboard with ranked scores
+- [x] Multiple challenge types (hash-preimage, optimization, pattern-match)
+- [x] Crafting chain system (4 recipes, level-gated, timed completion)
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 434/434 passing (19 test files)
+- Tests: 500/500 passing (22 test files)
 - Leyline SDK: built and integrated
-- Commits: 42 on master
-- Source: 17 files, ~5,500 lines
-- Tests: 19 files, ~6,350 lines
+- Commits: 48 on master
+- Source: 17 files, ~6,200 lines
+- Tests: 22 files, ~7,300 lines
 
 ### Remaining Work for Future Sessions
 1. Infinite world (beyond 3x3 grid)
-2. Crafting chains (complex resource dependencies)
-3. Cross-game reputation integration
-4. Additional challenge types beyond hash preimage
-5. Performance profiling under load
-6. End-to-end network integration test (multi-process)
-7. Host failover / multi-host model
+2. Cross-game reputation integration
+3. Performance profiling under load
+4. End-to-end network integration test (multi-process)
+5. Host failover / multi-host model
+6. Additional spectator events for crafting
+7. Crafting queue persistence in state snapshots
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
 - Leyline SDK in ./leyline/ (already built)
-- 42 commits on master branch
+- 48 commits on master branch
 - State persistence snapshots saved to data directory

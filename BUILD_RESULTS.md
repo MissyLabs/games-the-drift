@@ -11,10 +11,10 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 422 passed, 0 failed
-- **Test Files**: 18
-- **Duration**: ~1.5 seconds
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases
+- **Tests**: 500 passed, 0 failed
+- **Test Files**: 22
+- **Duration**: ~1.8 seconds
+- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
@@ -26,30 +26,30 @@
 ## Architecture Summary
 
 ```
-src/ (17 files, ~5,500 lines)
+src/ (17 files, ~6,200 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, 1650+ lines)
-    world-generator.ts     -- Deterministic world gen from SHA-256 seed
-    challenge-generator.ts -- Hash preimage challenges with dynamic difficulty
+    drift-host.ts          -- Main host bot (MagicNode composition, 1800+ lines)
+    world-generator.ts     -- Deterministic world gen, mixed challenge types
+    challenge-generator.ts -- 3 challenge types + unified solver/verifier
     sector-manager.ts      -- Sector/node state, build queue, 4 structure types
-    tick-processor.ts      -- Per-tick: resources, decay, builds, sector events
+    tick-processor.ts      -- Per-tick: resources, decay, builds, crafting, events
     spectator-publisher.ts -- 16 event types including game phase events
     state-persistence.ts   -- Crash recovery via JSON snapshots
   player/
-    drift-player.ts        -- Autonomous player bot with alliance negotiation
+    drift-player.ts        -- Autonomous player bot with alliance + crafting
     explorer.ts            -- Sector navigation strategy
-    solver.ts              -- Challenge solving (hash preimage)
-    builder.ts             -- Multi-structure build strategy
+    solver.ts              -- Multi-type challenge solving
+    builder.ts             -- Build + upgrade + crafting strategy
   shared/
-    types.ts               -- All TypeScript interfaces (55+ exports)
-    messages.ts            -- Message factories + Ed25519 signing + validation + nonce
+    types.ts               -- All TypeScript interfaces (65+ exports)
+    messages.ts            -- Message factories + Ed25519 signing + validation
     scoring.ts             -- Score calculation with cooperation formula
-    constants.ts           -- Game constants (40+ exports)
+    constants.ts           -- Game constants + crafting recipes (50+ exports)
   bin/
     start-host.ts          -- CLI: npx tsx src/bin/start-host.ts
     start-player.ts        -- CLI: npx tsx src/bin/start-player.ts
-test/ (18 files, ~5,900 lines)
-    422 tests across 18 test files
+test/ (22 files, ~7,300 lines)
+    500 tests across 22 test files
 ```
 
 ## Implemented Features
@@ -92,7 +92,7 @@ test/ (18 files, ~5,900 lines)
 - [x] Player leave (session summary, decay trigger)
 - [x] Structure level upgrades (max level 3, scaled costs and production)
 
-### Security Hardening (Session 3)
+### Session 3: Security Hardening
 - [x] Replay protection: SHA-256 dedup cache with expiry
 - [x] Nonce in all signed messages (16-byte random hex)
 - [x] Application-level Ed25519 signature verification on host
@@ -102,17 +102,15 @@ test/ (18 files, ~5,900 lines)
 - [x] Sender pubkey verification in DM handler
 - [x] Per-tick invalid request rate limiting
 
-### Spectator Enrichment (Session 3)
-- [x] game:started lifecycle event
-- [x] game:stopped lifecycle event with stats
-- [x] player:reconnected event
-- [x] resource:transferred event
-- [x] upgrade:completed event (distinct from build:complete)
-- [x] 16 total spectator event types
+### Session 4: Challenge Types, Crafting, Disconnect Handling
+- [x] 3 challenge types: hash-preimage (60%), optimization (25%), pattern-match (15%)
+- [x] Crafting chain system: 4 recipes with level-gated refineries
+- [x] Peer disconnect detection with build/craft cancellation and resource refund
+- [x] Player bot handles all challenge types and crafts autonomously
 
 ### Remaining Work
 - [ ] Infinite world (beyond 3x3 grid)
-- [ ] Crafting chains (complex resource dependencies)
 - [ ] Cross-game reputation integration
-- [ ] Additional challenge types beyond hash preimage
 - [ ] Performance profiling under load
+- [ ] End-to-end network integration test
+- [ ] Host failover / multi-host model

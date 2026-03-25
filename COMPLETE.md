@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (422 tests)
+- [x] Tests passing (500 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -62,6 +62,32 @@
 - [x] resource:transferred event
 - [x] upgrade:completed event
 
+## Session 4 Features
+
+### Multiple Challenge Types
+- [x] Hash-preimage: original SHA-256 leading-zero-bits (60% of nodes)
+- [x] Optimization: minimize polynomial scoring function (25% of nodes)
+- [x] Pattern-match: find hash containing target byte pattern (15% of nodes)
+- [x] Deterministic type assignment from world seed
+- [x] Unified verifier and solver for all types
+- [x] Player bot handles all challenge types autonomously
+
+### Crafting Chain System
+- [x] 4 crafting recipes with level-gated refineries
+- [x] smelt-ore: ORE → CRYSTAL (level 1, 2 ticks)
+- [x] refine-crystal: CRYSTAL → PLASMA (level 1, 2 ticks)
+- [x] synthesize-plasma: CRYSTAL + ORE → PLASMA (level 2, 3 ticks)
+- [x] plasma-infusion: PLASMA + ORE → CRYSTAL (level 3, 4 ticks)
+- [x] Craft queue with timed completion in tick processor
+- [x] Player bot auto-crafts based on resource needs
+
+### Disconnect/Reconnect Edge Cases
+- [x] Peer disconnect detection via transport callback
+- [x] Build cancellation with full resource refund on disconnect
+- [x] Craft cancellation with full input refund on disconnect
+- [x] Player state preservation across disconnects
+- [x] Seamless reconnect with inventory/nodes intact
+
 ## How to Run
 
 ```bash
@@ -71,7 +97,7 @@ npm install
 # Build
 npm run build
 
-# Run tests (422 tests, ~1.5s)
+# Run tests (500 tests, ~1.8s)
 npm test
 
 # Start a game host

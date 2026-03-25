@@ -71,8 +71,26 @@
 4. Host -> ledger entry: `drift:transfer`
 5. Host -> spectator: `resource:transferred`
 
+### Crafting Sequence (Session 4)
+1. Player -> encrypted DM to host: `craft:request` (signed)
+2. Host validates (recipe, structure, level, resources)
+3. Host deducts input resources, starts craft timer
+4. After CRAFT_TICKS: Host -> broadcast: `craft:complete`
+5. Host adds output resources to crafter inventory
+6. Host -> DM to crafter: `craft:complete` notification
+7. Host -> ledger entry: `drift:build` (action: craft)
+
+### Disconnect Sequence (Session 4)
+1. MagicNode transport detects peer disconnect
+2. Host `onPeerDisconnected` callback fires
+3. Host finds player by peerId
+4. Host cancels in-progress builds, refunds resource costs
+5. Host cancels in-progress crafts, refunds input resources
+6. Host clears player's subscribedSectors (starts decay countdown)
+7. Player state preserved for future reconnection
+
 ### Tick Sequence
-1. Host processes tick (resources, decay, builds, sector events)
+1. Host processes tick (resources, decay, builds, crafts, sector events)
 2. Host -> DM to each player: `resource:produced`
 3. Host -> broadcast sector states to active sectors
 4. Host -> spectator events (map:overview + leaderboard every 5 ticks)
@@ -111,7 +129,7 @@
 
 | State | Handling |
 |-------|----------|
-| Player disconnect | Structures begin decay timer |
+| Player disconnect | Builds/crafts cancelled with refund, decay timer starts |
 | Player reconnect | Re-join, re-subscribe to sectors, inventory preserved, spectator notified |
 | Host crash | State restored from JSON snapshot on restart |
 | Host disconnect | Players lose host; no failover (single host model) |
@@ -122,8 +140,9 @@
 ## Verified Connectivity Paths
 - Host startup -> seed node connection -> service registration
 - Player startup -> seed node connection -> service discovery -> join
-- Challenge flow: player solve -> encrypted DM -> host verify (8-step pipeline) -> broadcast
+- Challenge flow: player solve (3 types) -> encrypted DM -> host verify (8-step pipeline) -> broadcast
 - Build flow: player request -> encrypted DM -> host validate -> broadcast
+- Craft flow: player request -> encrypted DM -> host validate -> tick completion -> broadcast
 - Resource flow: host tick -> DM per player -> inventory update
 - Spectator flow: host tick -> spectate tag broadcast (16 event types)
 - Reconnection flow: player re-join -> trust re-grant -> state re-send -> spectator notified

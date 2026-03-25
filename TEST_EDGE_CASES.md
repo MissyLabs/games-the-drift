@@ -122,10 +122,51 @@
 - **All event types**: 16 event types verified with correct payloads
 - **Broadcast failure**: Errors caught and logged, not thrown
 
+### Challenge Types (Session 4)
+- **Optimization challenge**: evaluateOptimization produces deterministic, varied scores
+- **Optimization solve**: Finds input below targetScore threshold
+- **Optimization impossible**: targetScore=0 correctly unsolvable
+- **Optimization missing params**: Returns false when params absent
+- **Pattern-match challenge**: countPatternOccurrences with case-insensitive hex matching
+- **Pattern-match solve**: Finds hash containing required byte pattern
+- **Pattern-match missing params**: Returns false when params absent
+- **Type selection determinism**: chooseChallengeType same seed/node/tick = same type
+- **Type distribution**: Multiple types appear across varied inputs
+- **Unknown type fallback**: verifyAnySolution and solveAnyChallenge return false/null
+
+### Crafting System (Session 4)
+- **Unknown recipe**: startCraft returns 'Unknown recipe'
+- **Non-existent node**: startCraft returns 'Node not found'
+- **Wrong owner**: Non-owner cannot craft at another player's node
+- **Missing structure**: Craft rejected when required structure absent
+- **Insufficient level**: Level 1 refinery cannot run level 2 recipe
+- **Duplicate craft**: Same node+recipe already in progress rejected
+- **Insufficient resources**: Craft rejected when inputs unavailable
+- **Input deduction**: Resources deducted at craft start
+- **Timed completion**: Craft completes after required ticks
+- **Output delivery**: Output resources added to crafter's inventory
+- **Queue cleanup**: Completed crafts removed from queue
+- **Re-craft**: Can restart same recipe after previous completes
+- **Level 2 recipe**: synthesize-plasma at level 2 refinery succeeds
+- **Level 3 recipe**: plasma-infusion at level 3 refinery succeeds
+- **Level 2 blocked**: plasma-infusion at level 2 refinery rejected
+
+### Disconnect/Reconnect (Session 4)
+- **Decay countdown**: Disconnected player's structures start decaying after threshold
+- **Reconnect repair**: Re-subscribing sectors stops decay and starts repair
+- **Build cancellation**: In-progress builds cancelled on disconnect
+- **Build refund**: Resource cost refunded for cancelled builds
+- **Craft cancellation**: In-progress crafts cancelled on disconnect
+- **Craft refund**: Input resources refunded for cancelled crafts
+- **Inventory preservation**: Player inventory unchanged across disconnect/reconnect
+- **Node ownership preserved**: Nodes still owned after disconnect
+- **Explored sectors preserved**: sectorsExplored set intact after disconnect
+- **Multi-player independence**: One player disconnecting doesn't affect another
+- **Simultaneous disconnect**: Multiple players disconnecting simultaneously doesn't crash
+
 ## Edge Cases Not Yet Covered (Future Work)
 
 ### Network-Level
-- Disconnect during challenge solve
 - Simultaneous solution submission (timestamp tie-breaking)
 - Network partition and reconciliation
 - Host failover (multi-host model)
