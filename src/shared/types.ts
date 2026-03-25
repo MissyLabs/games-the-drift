@@ -175,6 +175,7 @@ export interface GameConfig {
 export type DriftMessageType =
   | 'world:init'
   | 'sector:state'
+  | 'sector:enter'
   | 'node:claimed'
   | 'build:complete'
   | 'build:rejected'
@@ -345,6 +346,14 @@ export interface UpgradeCompletePayload {
   newLevel: number;
   upgradedBy: string;
   tick: number;
+}
+
+/** Sent via encrypted DM from player to host to enter a sector. */
+export interface SectorEnterPayload {
+  type: 'sector:enter';
+  sector: Coords;
+  playerPubkeyHex: string;
+  timestamp: number;
 }
 
 /** Broadcast on `game:drift` at the start of every tick. */

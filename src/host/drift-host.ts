@@ -35,6 +35,7 @@ import type {
   AllianceAcceptPayload,
   AllianceLeavePayload,
   ResourceTransferPayload,
+  SectorEnterPayload,
 } from '../shared/types.js';
 import {
   GAME_TAG,
@@ -88,16 +89,6 @@ export interface DriftHostOptions {
 
 /** Possible lifecycle states of the host. */
 export type GameState = 'lobby' | 'active' | 'stopped';
-
-// ---------------------------------------------------------------------------
-// Internal helper type for sector-enter DMs
-// ---------------------------------------------------------------------------
-
-interface SectorEnterPayload {
-  type: 'sector:enter';
-  sector: Coords;
-  playerPubkeyHex: string;
-}
 
 // ---------------------------------------------------------------------------
 // DriftHost
