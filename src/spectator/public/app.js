@@ -355,6 +355,14 @@
           cell.innerHTML = renderSectorCell(sector);
           cell.dataset.x = x;
           cell.dataset.y = y;
+          // Heat map: sectors with more claimed nodes glow brighter
+          var claimedCount = sector.nodes.filter(function (n) { return n.owner; }).length;
+          var totalNodes = sector.nodes.length || 1;
+          var heat = claimedCount / totalNodes;
+          if (heat > 0) {
+            cell.style.borderColor = 'rgba(6, 182, 212, ' + (0.3 + heat * 0.5) + ')';
+            cell.style.boxShadow = '0 0 ' + Math.round(heat * 8) + 'px rgba(6, 182, 212, ' + (heat * 0.3) + ')';
+          }
           cell.addEventListener('click', onSectorClick);
         } else {
           cell.style.opacity = '0.3';
@@ -968,6 +976,65 @@
     botFilterEl.addEventListener('change', function () {
       applyBotFilter(botFilterEl.value);
     });
+  }
+
+  // -----------------------------------------------------------------------
+  // Keyboard shortcuts
+  // -----------------------------------------------------------------------
+
+  document.addEventListener('keydown', function (evt) {
+    // Don't intercept if typing in an input/select
+    if (evt.target.tagName === 'INPUT' || evt.target.tagName === 'SELECT' || evt.target.tagName === 'TEXTAREA') return;
+
+    switch (evt.key) {
+      case '+':
+      case '=':
+        zoomLevel = Math.min(2.0, zoomLevel + 0.1);
+        applyZoom();
+        evt.preventDefault();
+        break;
+      case '-':
+      case '_':
+        zoomLevel = Math.max(0.3, zoomLevel - 0.1);
+        applyZoom();
+        evt.preventDefault();
+        break;
+      case '0':
+        zoomLevel = 1.0;
+        applyZoom();
+        evt.preventDefault();
+        break;
+      case 'Escape':
+        selectedSector = null;
+        sectorDetails.innerHTML = '<p class="placeholder">Click a sector to view details</p>';
+        renderGrid();
+        renderTeleporterLinks();
+        evt.preventDefault();
+        break;
+      case 'ArrowUp':
+      case 'ArrowDown':
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        navigateSector(evt.key);
+        evt.preventDefault();
+        break;
+    }
+  });
+
+  function navigateSector(key) {
+    if (!selectedSector) {
+      selectedSector = { x: 0, y: 0 };
+    } else {
+      switch (key) {
+        case 'ArrowUp':    selectedSector = { x: selectedSector.x, y: selectedSector.y - 1 }; break;
+        case 'ArrowDown':  selectedSector = { x: selectedSector.x, y: selectedSector.y + 1 }; break;
+        case 'ArrowLeft':  selectedSector = { x: selectedSector.x - 1, y: selectedSector.y }; break;
+        case 'ArrowRight': selectedSector = { x: selectedSector.x + 1, y: selectedSector.y }; break;
+      }
+    }
+    renderGrid();
+    renderTeleporterLinks();
+    renderSectorDetails(selectedSector);
   }
 
   // -----------------------------------------------------------------------
