@@ -30,10 +30,21 @@
    - `sector:discovered` event for first-time sector entry (17 total event types)
    - Includes terrain type and total materialised sector count
 
-5. **Test expansion**: 509 → 547 tests (+38)
-   - 24 infinite world tests (generation, lazy loading, bounds, caching)
+5. **Distance-based risk/reward**:
+   - Challenge difficulty increases with distance from origin (+1 per 5 sectors, max +5)
+   - Node production rates increase with distance (+1 per 10 sectors, max +2)
+   - Creates strategic tradeoff: consolidate near origin vs push outward for riches
+
+6. **Terrain-aware exploration**:
+   - Explorer records terrain types from sector:state broadcasts
+   - Prefers resource-rich terrains (crystalline > volcanic > unknown > barren)
+   - Player bot automatically targets higher-value sectors
+
+7. **Test expansion**: 509 → 559 tests (+50)
+   - 32 infinite world tests (generation, lazy loading, bounds, distance scaling)
    - 4 resource cap tests (production, crafting, MAX_RESOURCE_BALANCE)
    - 13 anti-cheat tests (alliance limits, rate limiting, bounds checking)
+   - 4 terrain-aware explorer tests
    - 1 state persistence test (dynamic sector roundtrip)
 
 ### Completed Components
@@ -42,7 +53,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode
-- [x] 547 tests, all passing (~17s)
+- [x] 559 tests, all passing (~17s)
 
 #### Shared Modules
 - [x] Types (65+ exports: game types, alliance types, sector events, upgrades, crafting)
@@ -61,7 +72,7 @@
 
 #### Player Bot
 - [x] DriftPlayer class (MagicNode composition, autonomous play)
-- [x] Explorer (infinite world spiral navigation, unvisited preference)
+- [x] Explorer (infinite world spiral navigation, terrain-aware, unvisited preference)
 - [x] Solver (multi-type challenge solving, concurrency guard)
 - [x] Builder (multi-structure + upgrade + crafting strategy)
 - [x] Alliance negotiation (auto-propose to nearby, auto-accept proposals)
@@ -105,26 +116,28 @@
 - [x] Infinite world with dynamic sector loading (beyond 3x3 grid)
 - [x] Resource balance caps and overflow protection
 - [x] Sector discovery spectator events
+- [x] Distance-based difficulty scaling (+1 per 5 sectors, max +5)
+- [x] Distance-based production bonus (+1 per 10 sectors, max +2)
+- [x] Terrain-aware explorer (crystalline > volcanic > unknown > barren)
 
 ### Build Output
 - TypeScript: 0 errors, strict mode
-- Tests: 547/547 passing (26 test files)
+- Tests: 559/559 passing (26 test files)
 - Leyline SDK: built and integrated
-- Commits: 61 on master
-- Source: 17 files, ~6,624 lines
-- Tests: 26 files, ~7,997 lines
+- Commits: 65 on master
+- Source: 17 files, ~6,688 lines
+- Tests: 26 files, ~8,108 lines
 
 ### Remaining Work for Future Sessions
 1. Cross-game reputation integration
 2. Performance profiling under load
 3. End-to-end network integration test (multi-process)
 4. Host failover / multi-host model
-5. Infinite scroll beyond radius 50 (configurable)
-6. Dynamic difficulty that accounts for sector distance from origin
+5. Configurable explore radius via host options
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
 - Leyline SDK in ./leyline/ (already built)
-- 61 commits on master branch
+- 65 commits on master branch
 - State persistence snapshots saved to data directory
 - Dynamic sectors are lazily generated and persisted correctly
