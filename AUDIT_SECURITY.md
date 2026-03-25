@@ -221,6 +221,14 @@
 - Prevents unauthenticated peers from mutating scoring state or triggering broadcasts
 - Players must complete join flow before any DM interactions
 
+### DM Handler Isolation (Session 12)
+- **Status**: IMPLEMENTED
+- DmDispatcher module isolates all DM routing and handler logic from DriftHost
+- Each DM handler independently testable (40 dedicated unit tests)
+- Pubkey mismatch detection for all 6 DM types verified in isolation
+- Build/craft resource rollback on failure paths tested independently
+- drift-host.ts reduced from 1,593 to 868 lines, reducing attack surface
+
 ## Security Concerns
 
 ### Low Priority
