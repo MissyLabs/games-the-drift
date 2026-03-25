@@ -500,6 +500,29 @@
 - **Signal handler errors**: try/catch prevents unclean shutdown
 - **Logger migration**: All entry points use Logger, no direct console.*
 
+### Spectator Web UI (Session 15)
+- **HTTP serving**: Serves index.html, style.css, app.js with correct MIME types
+- **404 handling**: Unknown paths return 404
+- **Directory traversal**: Paths with `..` are prevented
+- **WebSocket snapshot**: New connections receive immediate world snapshot
+- **WebSocket events**: pushEvent delivers to all connected browsers
+- **WebSocket tick**: pushTick delivers tick+timestamp to browsers
+- **Multiple clients**: Broadcasts reach all connected clients simultaneously
+- **Client tracking**: getClientCount() accurately tracks connect/disconnect
+- **Rapid events**: 50 events pushed in quick succession all delivered
+- **Disconnect during broadcast**: No crash when client disconnects mid-broadcast
+- **Snapshot update**: Updated snapshot reflects for new connections
+- **Full sector data**: Complex snapshot with 9 sectors, structures, players serialized
+- **Double stop**: Calling stop() twice is safe
+- **Pre-start safety**: pushEvent/pushTick don't crash before start()
+- **Concurrent connections**: 5+ simultaneous WebSocket clients handled
+- **DriftHost integration**: spectatorPort=0 disables, >0 enables embedded server
+- **onEvent bridge**: SpectatorPublisher callback invoked for all 17 event types
+- **Callback null safety**: setOnEvent(null) stops invocation
+- **Callback error safety**: Throwing callback doesn't crash publisher
+- **UI content validation**: HTML has required elements, JS handles all event types
+- **CSS validation**: Custom properties, responsive breakpoints, animations defined
+
 ### Ledger
 - Ledger entry ordering under concurrent writes
 - Ledger consensus quorum failures

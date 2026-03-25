@@ -3,12 +3,12 @@
 ## Summary
 
 - **Framework**: Vitest 1.6.1
-- **Total Tests**: 1,857
-- **Passing**: 1,857
+- **Total Tests**: 2,007
+- **Passing**: 2,007
 - **Failing**: 0
-- **Test Files**: 102
-- **Duration**: ~24 seconds
-- **Last Run**: Session 14
+- **Test Files**: 115
+- **Duration**: ~22 seconds
+- **Last Run**: Session 15
 
 ## Test Files
 
@@ -96,6 +96,12 @@
 | teleporter-decay.test.ts | 5 | Teleporter decay: threshold, wall interaction, reconnect |
 | teleporter-dm-integration.test.ts | 3 | Teleporter DM integration: build request, validation |
 | logic-puzzle.test.ts | 17 | Logic-puzzle challenge: generation, solving, verification, 0xC0 mask |
+| spectator-server.test.ts | 20 | HTTP serving, WebSocket snapshot/events, MIME types, 404 |
+| spectator-server-edge.test.ts | 10 | Rapid events, disconnect, concurrent clients, double stop |
+| spectator-host-integration.test.ts | 3 | DriftHost spectator server port config, default disabled |
+| spectator-ui-content.test.ts | 15 | HTML structure, JS WebSocket handling, CSS properties |
+| spectator-publisher-bridge.test.ts | 5 | SpectatorPublisher onEvent callback, all 17 event types |
+| cli-spectator-args.test.ts | 9 | Spectator CLI args, host --spectator-port flag |
 
 ## Test Categories
 
@@ -178,6 +184,20 @@
 - Teleporter: build costs, tick completion, decay, DM integration
 - Logic-puzzle: byte constraint satisfaction, 0xC0 mask, collision prevention
 - State persistence: save return value, advanced error paths
+
+### Spectator Web UI Tests (~62)
+- SpectatorServer HTTP file serving and MIME types
+- WebSocket snapshot delivery on connect
+- WebSocket event and tick relay
+- Concurrent client management
+- Rapid event pushing
+- Client disconnect during broadcast
+- Double stop safety
+- Directory traversal prevention
+- DriftHost spectator server integration
+- Client-side UI structure validation
+- SpectatorPublisher onEvent bridge
+- CLI argument parsing
 
 ### Stress/Load Tests (~10)
 - 50 players across sectors

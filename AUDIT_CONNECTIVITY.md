@@ -163,3 +163,12 @@ executing.  The pipeline for each DM is:
 - Overcrowding: sector:enter rejected for full sectors, player falls back (session 7)
 - Join rate limiting: rapid joins within 10s cooldown silently rejected (session 7)
 - Session 10: No connectivity changes. PlayerManager extraction was an internal refactor with no impact on message flow, tag structure, or network behavior.
+- Session 15 - Spectator Web UI:
+  - SpectatorServer listens on HTTP port (configurable, default 8080)
+  - Serves static files (index.html, style.css, app.js) for browser clients
+  - WebSocket server on same port relays events to connected browsers
+  - New browser connections receive immediate world snapshot
+  - Embedded mode: DriftHost starts SpectatorServer, bridges events via SpectatorPublisher.setOnEvent()
+  - Standalone mode: start-spectator.ts creates own MagicNode, subscribes to game:drift/spectate tag
+  - Browser → Server: no application messages (read-only viewers)
+  - Server → Browser: snapshot (on connect), event (per spectator event), tick (per game tick)

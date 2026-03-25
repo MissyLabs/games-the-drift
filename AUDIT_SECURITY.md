@@ -242,6 +242,15 @@
 - Callers (shutdown handlers, periodic saves) can detect and log save failures
 - Prevents silent data loss during state persistence
 
+### Spectator Web Server Security (Session 15)
+- **Status**: IMPLEMENTED
+- HTTP server only serves files from the static `public/` directory
+- Path traversal prevention: `..` sequences stripped from request paths
+- No authentication required for spectator connections (read-only viewers)
+- WebSocket connections are one-way (server → browser), no user input processed
+- Spectator server is isolated from game logic — crashes don't affect host
+- Embedded and standalone modes both safe
+
 ## Security Concerns
 
 ### Low Priority

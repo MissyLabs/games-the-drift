@@ -1,8 +1,48 @@
 # BUILD STATUS
 
-## Session 14 - 2026-03-25
+## Session 15 - 2026-03-25
 
-### Status: TELEPORTER, LOGIC-PUZZLE, ENTRY POINT HARDENING, 1857 TESTS
+### Status: SPECTATOR WEB UI COMPLETE, 2,007 TESTS
+
+### What Changed in Session 15
+
+1. **Spectator web UI** (major feature, was completely missing):
+   - `src/spectator/spectator-server.ts`: HTTP + WebSocket server (230 lines)
+     - Serves static files from `public/` directory
+     - WebSocket server relays events to connected browsers
+     - New connections receive immediate world snapshot
+     - Client tracking, safe broadcast, graceful shutdown
+   - `src/spectator/public/index.html`: Single-page spectator UI
+     - Sector grid map, leaderboard, player list, alliance panel, sector details, event log
+     - No external dependencies (vanilla HTML/CSS/JS)
+     - Mobile-responsive layout
+   - `src/spectator/public/style.css`: Dark theme with CSS custom properties
+     - Color-coded bot nodes, structure badges, resource colors
+     - Event type color coding, fade-in animations, scrollbar styling
+   - `src/spectator/public/app.js`: Client-side WebSocket + rendering (450 lines)
+     - Auto-reconnect with exponential backoff
+     - Real-time event application (claims, builds, decays, alliances)
+     - Bot color assignment, short key display
+     - All 17 spectator event types rendered
+   - `src/bin/start-spectator.ts`: Standalone CLI entry point
+     - Own MagicNode subscribed to spectator + game tags
+     - Relays events from Leyline network to browsers
+
+2. **Embedded spectator server in DriftHost**:
+   - `DriftHostOptions.spectatorPort` enables embedded web server
+   - `start-host.ts` accepts `--spectator-port=8080` flag
+   - Host updates snapshot after every tick
+   - SpectatorPublisher.setOnEvent() bridges events to web server in real-time
+
+3. **Test expansion**: 1,945 → 2,007 tests (+62) across 6 new test files:
+   - spectator-server.test.ts (20): HTTP serving, WebSocket snapshot/events, MIME types, 404, traversal
+   - spectator-server-edge.test.ts (10): rapid events, disconnect, concurrent clients, double stop
+   - spectator-host-integration.test.ts (3): port config, default disabled, accessor
+   - spectator-ui-content.test.ts (15): HTML structure, JS WebSocket handling, CSS properties
+   - spectator-publisher-bridge.test.ts (5): onEvent callback, null safety, all 17 event types
+   - cli-spectator-args.test.ts (9): spectator CLI args, host --spectator-port
+
+4. **New dependency**: `ws` (WebSocket library for Node.js)
 
 ### What Changed in Session 14
 
@@ -17,69 +57,11 @@
 
 4. **Removed unused saveTimer field** from DriftHost (dead code cleanup)
 
-5. **Teleporter structure type** (5th structure per PLAN.md):
-   - Costs 25 CRYSTAL, 15 ORE, 10 PLASMA (only structure requiring all 3 resources)
-   - 6 ticks to build (longest build time)
-   - Builder bot builds teleporters when all resources available
-   - Upgrade costs scale like other structures
-   - Normal decay rate (no wall-like resistance)
+5. **Teleporter structure type** (5th structure per PLAN.md)
 
-6. **Logic-puzzle challenge type** (4th challenge type per PLAN.md):
-   - Byte constraint satisfaction: (hash[position] & mask) === value
-   - 0xC0 mask (top 2 bits) for reliable solvability
-   - 1-2 constraints per challenge, deterministic from seed
-   - Position collision prevention (no conflicting constraints)
-   - Distribution: 50% hash-preimage, 22% optimization, 15% pattern-match, 13% logic-puzzle
+6. **Logic-puzzle challenge type** (4th challenge type per PLAN.md)
 
-7. **Test expansion**: 1,804 → 1,935 tests (+131) across 11 new test files:
-   - teleporter.test.ts (20): build costs, SectorManager, upgrades, Builder decisions, constants
-   - state-persistence-advanced.test.ts (8): save return value, load edge cases, roundtrip
-   - teleporter-decay.test.ts (5): decay, wall resistance, destruction, production, build queue
-   - teleporter-dm-integration.test.ts (3): build acceptance, PLASMA rejection, resource deduction
-   - logic-puzzle.test.ts (17): verification, solving, edge cases, generation, determinism
-   - player-bot-advanced.test.ts (23): Builder priority, Solver logic-puzzle, Explorer terrain
-   - logic-puzzle-integration.test.ts (11): generation, solvability, constraint validation
-   - world-init-features.test.ts (7): 5 structures, 4 challenges, resources, terrain
-   - host-world-init.test.ts (8): pre-start stats, constructor defaults, multiple instances
-   - challenge-type-edge-cases.test.ts (24): all 4 types boundary conditions, cross-verification
-   - empty-pattern-guard.test.ts (5): empty pattern infinite loop guard
-   - alliance-teleporter-interaction.test.ts (10): alliance limits, PLASMA, co-builds
-
-8. **Bug fixes**:
-   - Fixed infinite loop in countPatternOccurrences with empty pattern string
-   - Fixed logic-puzzle constraint position collision (same position = unsolvable)
-   - Replaced Math.random() with deterministic index in explorer fallback
-
-### What Changed in Session 13
-
-1. **Extracted PlayerMessageHandler and PlayerActionEngine from DriftPlayer**:
-   - PlayerMessageHandler (307 lines): all tag/DM message dispatch and handling
-   - PlayerActionEngine (356 lines): autonomous decision cycle (solve/build/upgrade/craft/alliance/explore)
-   - DriftPlayer reduced from 862 to 459 lines (-403)
-   - DriftPlayer now focused on lifecycle, sector entry, and reconnection
-   - Context objects with getter/setter proxies for shared mutable state
-
-2. **Test expansion**: 1,542 → 1,804 tests (+262) across 12 new test files:
-   - player-message-handler.test.ts: 25 tests (tag dispatch, DM dispatch, alliance acceptance, decode errors)
-   - player-action-engine.test.ts: 24 tests (preconditions, solving, build/upgrade/craft, alliances, exploration)
-   - dm-dispatcher-edge-cases.test.ts: 18 tests (already-claimed, invalid solutions, transfer validation, disconnect)
-   - spectator-lifecycle.test.ts: 20 tests (event ordering, payload validation, error resilience)
-   - cli-argument-parsing.test.ts: 11 tests (host/player CLI arg parsing and defaults)
-   - tick-processor-comprehensive.test.ts: 40 tests (production, decay, builds, crafts, events, edge cases)
-   - game-state-roundtrip.test.ts: 18 tests (complex state serialization, scoring, large state, versioning)
-   - drift-host-stats-scoring.test.ts: 21 tests (stats, scoring computation, constructor options)
-   - player-reconnection.test.ts: 19 tests (guards, exponential backoff, max attempts, discovery edge cases)
-   - world-determinism-extended.test.ts: 20 tests (structural equality, seed divergence, lazy sectors, edge seeds)
-   - scoring-integration.test.ts: 31 tests (constants per PLAN.md, full scoring pipeline, persistence)
-   - alliance-lifecycle.test.ts: 15 tests (full lifecycle, expiry, non-transitive, three-member, size tracking)
-
-3. **Fixed flaky test**: dm-dispatcher-handlers.test.ts challenge solution test
-   - Was non-deterministic because random seeds could generate optimization/pattern-match challenges
-   - Fixed by forcing hash-preimage challenge with difficulty 32
-
-4. **Removed 16 unused imports/declarations** across 12 source files:
-   - TypeScript now passes --noUnusedLocals with zero warnings
-   - Removed unused type imports, value imports, and variables
+7. **Test expansion**: 1,804 → 1,945 tests (+141)
 
 ### Completed Components
 
@@ -87,7 +69,7 @@
 - [x] Project scaffolding (package.json, tsconfig.json, vitest.config.ts)
 - [x] Leyline SDK cloned and built (v0.2.0)
 - [x] TypeScript compiles cleanly with strict mode + --noUnusedLocals
-- [x] 1,945 tests, all passing (~21s)
+- [x] 2,007 tests, all passing (~22s)
 - [x] Structured logging (Logger class with timestamps, levels, structured data)
 
 #### Shared Modules
@@ -98,8 +80,8 @@
 - [x] Cross-game reputation computer (deterministic derivation from ledger entries)
 - [x] Logger utility (timestamps, levels, component prefixes, structured data)
 
-#### Host Bot (25 source files)
-- [x] DriftHost class (866 lines: lifecycle, tick loop, coordination only)
+#### Host Bot (26 source files)
+- [x] DriftHost class (~920 lines: lifecycle, tick loop, coordination, embedded spectator)
 - [x] DmDispatcher (extracted: all DM routing and handlers, 714 lines)
 - [x] TickResultHandler (extracted: tick result processing, notifications, spectator events)
 - [x] PlayerManager (extracted: join, leave, disconnect, sector enter, rate limiting)
@@ -110,9 +92,20 @@
 - [x] Challenge generator (4 types: hash-preimage, optimization, pattern-match, logic-puzzle)
 - [x] Sector manager (lazy generation, 5 structure types, upgrades, dynamic build costs, configurable radius)
 - [x] Tick processor (production, decay, builds, crafting, sector events, resource caps, overlap guard, challenge rotation)
-- [x] Spectator publisher (17 event types: territory, structures, alliances, leaderboard, lifecycle, discovery)
+- [x] Spectator publisher (17 event types + onEvent bridge to web server)
 - [x] State persistence (JSON snapshots for crash recovery, includes dynamic sectors)
 - [x] Operational diagnostics (getStats for monitoring)
+
+#### Spectator Web UI (NEW in Session 15)
+- [x] SpectatorServer: HTTP static file server + WebSocket relay
+- [x] Client-side UI: sector grid map, leaderboard, players, alliances, event log, sector details
+- [x] Embedded mode in DriftHost (--spectator-port flag)
+- [x] Standalone mode via start-spectator.ts CLI
+- [x] Real-time event relay from SpectatorPublisher to browsers
+- [x] Auto-reconnect, responsive layout, dark theme
+- [x] All 17 spectator event types rendered in event log
+- [x] Bot color-coding on sector map and leaderboard
+- [x] No external dependencies (vanilla HTML/CSS/JS)
 
 #### Player Bot (6 source files)
 - [x] DriftPlayer class (459 lines: lifecycle, sector entry, reconnection)
@@ -147,6 +140,7 @@
 - [x] Static imports only (no dynamic imports that could fail at runtime)
 - [x] All DM types require registered player (no exemptions)
 - [x] Zero unused imports/declarations (--noUnusedLocals clean)
+- [x] Directory traversal prevention in HTTP server
 
 #### Full Version Features
 - [x] Alliance system (propose, accept, leave, resource transfers, expiry)
@@ -170,14 +164,15 @@
 - [x] Infinite world with dynamic sector loading
 - [x] Cross-game reputation (ledger-derived, deterministic)
 - [x] Configurable explore radius (host options + CLI)
+- [x] Spectator web UI (HTTP + WebSocket, human-viewable in browser)
 
 ### Build Output
 - TypeScript: 0 errors, strict mode + --noUnusedLocals
-- Tests: 1,945/1,945 passing (109 test files)
+- Tests: 2,007/2,007 passing (115 test files)
 - Leyline SDK: built and integrated
-- Commits: 195 on master
-- Source: 27 files, ~8,500 lines
-- Tests: 109 files, ~30,800 lines
+- Commits: 204 on main
+- Source: 32 files (29 TS + 3 client-side), ~9,500 lines
+- Tests: 115 files, ~32,000 lines
 
 ### Remaining Work for Future Sessions
 1. End-to-end network integration test (multi-process)
@@ -187,6 +182,7 @@
 5. Signature enforcement (require signatures when MagicNode API supports it)
 6. Teleporter fast-travel mechanics (allow sector entry via teleporter network)
 7. Inter-sector transport routes (alliance-buildable)
+8. Spectator UI polish (animations, tooltips, graph visualizations)
 
 ### Recovery Notes
 - `npm install && npm run build && npm test` to verify
@@ -195,5 +191,7 @@
 - Dynamic sectors are lazily generated and persisted correctly
 - DM serialisation queue prevents race conditions
 - Long-session cleanup runs every 50 ticks automatically
-- All extracted modules (DmDispatcher, DmValidator, AllianceManager, ScoreManager, PlayerManager, TickResultHandler, PlayerMessageHandler, PlayerActionEngine) are self-contained and independently testable
+- All extracted modules are self-contained and independently testable
 - Zero direct console.* calls in source code (all through Logger)
+- Spectator web UI at src/spectator/ (server + public/)
+- SpectatorServer can run embedded (DriftHost --spectator-port) or standalone (start-spectator.ts)

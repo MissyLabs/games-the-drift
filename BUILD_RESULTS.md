@@ -11,39 +11,51 @@
 
 ### Test Results
 - **Framework**: Vitest 1.6.1
-- **Tests**: 1,857 passed, 0 failed
-- **Test Files**: 102
-- **Duration**: ~24 seconds
-- **Coverage**: Core game logic, security, spectator, persistence, alliance, scoring, edge cases, challenge types, crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging, score manager, builder strategy, explorer navigation, solver concurrency, persistence round-trip, message encoding, world determinism, constants validation, player manager lifecycle, host handlers, resource transfer edge cases, persistence errors, tick crafting events, game flow integration, player lifecycle, tick result handling, DM dispatcher routing, host lifecycle transitions, teleporter structure, logic-puzzle challenges, state persistence advanced
+- **Tests**: 2,007 passed, 0 failed
+- **Test Files**: 115
+- **Duration**: ~22 seconds
+- **Coverage**: Core game logic, security, spectator web UI, persistence, alliance, scoring, edge cases, challenge types (4), crafting, disconnect, infinite world, resource caps, anti-cheat, concurrency, reputation, co-builds, pubkey validation, overcrowding, long-session stability, DM validation, alliance lifecycle, challenge rotation, stress/load, logging, score manager, builder strategy, explorer navigation, solver concurrency, persistence round-trip, message encoding, world determinism, constants validation, player manager lifecycle, host handlers, resource transfer edge cases, persistence errors, tick crafting events, game flow integration, player lifecycle, tick result handling, DM dispatcher routing, host lifecycle transitions, teleporter structure, logic-puzzle challenges, state persistence advanced, spectator HTTP/WebSocket server, spectator event bridge, CLI argument parsing
 
 ### Dependencies
 - **leyline**: file:./leyline (local, v0.2.0, built)
+- **ws**: ^8.20.0 (WebSocket server for spectator UI)
 - **typescript**: ^5.4.0
 - **vitest**: ^1.6.0
 - **tsx**: ^4.7.0
 - **@types/node**: ^22.0.0
+- **@types/ws**: ^8.18.1
 
 ## Architecture Summary
 
 ```
-src/ (29 files, ~9,000 lines)
+src/ (32 files, ~9,500 lines)
   host/
-    drift-host.ts          -- Main host bot (MagicNode composition, ~1,911 lines)
+    drift-host.ts          -- Main host bot (MagicNode composition, ~920 lines)
+    dm-dispatcher.ts       -- DM routing and handlers (~714 lines)
+    tick-result-handler.ts -- Tick result processing, notifications
     player-manager.ts      -- Player lifecycle (join, leave, disconnect, sector enter)
-    dm-validator.ts         -- DM validation pipeline (dedup, timestamps, signatures, cooldowns)
-    alliance-manager.ts     -- Alliance lifecycle (formation, leaving, expiry, self-alliance prevention)
-    score-manager.ts        -- Scoring state (co-builds, transfers, first-entrant tracking)
+    dm-validator.ts        -- DM validation pipeline (dedup, timestamps, signatures, cooldowns)
+    alliance-manager.ts    -- Alliance lifecycle (formation, leaving, expiry, self-alliance prevention)
+    score-manager.ts       -- Scoring state (co-builds, transfers, first-entrant tracking)
     world-generator.ts     -- Deterministic world gen, infinite world, mixed challenge types
     challenge-generator.ts -- 4 challenge types + unified solver/verifier (incl. logic-puzzle)
     sector-manager.ts      -- Lazy sector generation, build queue, 5 structure types (incl. teleporter)
     tick-processor.ts      -- Per-tick: resources, decay, builds, crafting, events, challenge rotation
-    spectator-publisher.ts -- 17 event types including sector discovery
+    spectator-publisher.ts -- 17 event types + onEvent bridge to web server
     state-persistence.ts   -- Crash recovery via JSON snapshots
   player/
-    drift-player.ts        -- Autonomous player bot with alliance + crafting + graceful leave
+    drift-player.ts        -- Autonomous player bot (~459 lines)
+    player-message-handler.ts -- Tag/DM message dispatch (~307 lines)
+    player-action-engine.ts   -- Autonomous decision cycle (~356 lines)
     explorer.ts            -- Infinite world spiral exploration with fallback sectors
     solver.ts              -- Multi-type challenge solver
     builder.ts             -- Multi-structure + upgrade + crafting strategy
+  spectator/
+    spectator-server.ts    -- HTTP + WebSocket server for human spectators (~230 lines)
+    public/
+      index.html           -- Single-page spectator UI (vanilla HTML)
+      style.css            -- Dark theme, responsive, color-coded
+      app.js               -- Client-side WebSocket, grid map, event log (~450 lines)
   shared/
     types.ts               -- 65+ type exports
     messages.ts            -- Ed25519 signing, canonical JSON, wire format, pubkey validation
@@ -52,10 +64,11 @@ src/ (29 files, ~9,000 lines)
     constants.ts           -- 57+ game constants including anti-cheat limits
     logger.ts              -- Structured logging (timestamps, levels, component prefixes)
   bin/
-    start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius)
+    start-host.ts          -- CLI host entry point (--seed, --tick, --port, --radius, --spectator-port)
     start-player.ts        -- CLI player entry point (--port, --data)
+    start-spectator.ts     -- CLI spectator entry point (--port, --node-port)
 
-test/ (102 files, ~30,000 lines)
+test/ (115 files, ~32,000 lines)
 ```
 
 ## Feature Summary

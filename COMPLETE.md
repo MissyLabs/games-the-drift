@@ -1,6 +1,6 @@
 # The Drift - Complete
 
-## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14
+## Completion Date: 2026-03-25 (Session 1), Hardened Session 2, Security Session 3, Features Session 4, Infinite World Session 5, Concurrency & Reputation Session 6, Robustness & Scoring Session 7, Refactoring & Logging Session 8, ScoreManager & Testing Session 9, PlayerManager & Testing Session 10, TickResultHandler & Security Session 11, DmDispatcher & Testing Session 12, PlayerExtraction & Testing Session 13, Teleporter & Logic-Puzzle Session 14, Spectator Web UI Session 15
 
 ## MVP Verification Checklist
 
@@ -21,7 +21,7 @@
 - [x] Service discovery registration for matchmaking
 - [x] Ed25519 signatures on all game actions
 - [x] Trust policy enforcement (deny-first, open tags for lobby)
-- [x] Tests passing (1,857 tests)
+- [x] Tests passing (2,007 tests)
 - [x] TypeScript compiles cleanly (strict mode, 0 errors)
 - [x] Host bot can start, run ticks, and serve multiple player bots
 - [x] Player bot can independently explore and play without other players present
@@ -318,6 +318,27 @@
 - [x] 3 teleporter DM integration tests (build request, validation)
 - [x] 17 logic-puzzle challenge tests (generation, solving, verification, 0xC0 mask)
 
+## Session 15 Improvements
+
+### Spectator Web UI (Major Feature)
+- [x] SpectatorServer: HTTP + WebSocket server for human viewers
+- [x] Client-side UI: sector grid map, leaderboard, players, alliances, event log
+- [x] Embedded mode in DriftHost (--spectator-port flag)
+- [x] Standalone mode via start-spectator.ts CLI entry point
+- [x] SpectatorPublisher.setOnEvent() for real-time event bridge
+- [x] Auto-reconnect, responsive layout, dark theme
+- [x] Bot color-coding, resource display, alliance panel
+- [x] Directory traversal prevention in HTTP server
+- [x] No external client-side dependencies (vanilla HTML/CSS/JS)
+
+### Test Expansion (1,945 → 2,007, +62 tests across 6 new files)
+- [x] 20 spectator server tests (HTTP, WebSocket, MIME, 404, snapshots)
+- [x] 10 spectator edge case tests (rapid events, concurrent clients, disconnect)
+- [x] 3 DriftHost spectator integration tests
+- [x] 15 UI content validation tests (HTML structure, JS handlers, CSS properties)
+- [x] 5 SpectatorPublisher bridge tests (onEvent callback, all 17 types)
+- [x] 9 CLI argument parsing tests (spectator + host --spectator-port)
+
 ## How to Run
 
 ```bash
@@ -327,16 +348,22 @@ npm install
 # Build
 npm run build
 
-# Run tests (1,857 tests, ~24s)
+# Run tests (2,007 tests, ~22s)
 npm test
 
-# Start a game host
-npx tsx src/bin/start-host.ts
+# Start a game host (with embedded spectator web server)
+npx tsx src/bin/start-host.ts --spectator-port=8080
 
 # Start a player bot (in another terminal)
 npx tsx src/bin/start-player.ts
 
+# Start a standalone spectator web server (optional)
+npx tsx src/bin/start-spectator.ts --port=8080
+
+# Open browser to http://localhost:8080 to watch the game live
+
 # With custom options
-npx tsx src/bin/start-host.ts --seed=abc123... --tick=30000 --port=9876 --radius=25
+npx tsx src/bin/start-host.ts --seed=abc123... --tick=30000 --port=9876 --radius=25 --spectator-port=8080
 npx tsx src/bin/start-player.ts --port=9877
+npx tsx src/bin/start-spectator.ts --port=8080 --node-port=9900
 ```
