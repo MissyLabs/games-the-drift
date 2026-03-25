@@ -6,6 +6,7 @@ import {
   WALL_DECAY_RESISTANCE, CRAFTING_RECIPES, MAX_RESOURCE_BALANCE,
 } from '../shared/constants.js';
 import { SectorManager } from './sector-manager.js';
+import { generateChallenge } from './world-generator.js';
 
 export interface TickResult {
   resourcesProduced: Map<string, { resources: ResourceInventory; details: Array<{ nodeId: string; resource: ResourceType; amount: number }> }>;
@@ -113,6 +114,9 @@ export class TickProcessor {
 
     // 5. Process crafting
     this.processCrafts(result);
+
+    // 6. Rotate challenges for unclaimed nodes (per PLAN.md anti-specialization)
+    this.rotateChallenges(currentTick);
 
     return result;
   }
@@ -412,6 +416,34 @@ export class TickProcessor {
         // Temporarily increase production rates for nodes in this sector
         // (applied as bonus during resource processing)
         break;
+    }
+  }
+
+  /**
+   * Rotate challenge types for unclaimed nodes each tick.
+   *
+   * Per PLAN.md: "The host can rotate challenge types per tick to prevent
+   * specialization exploits."  Regenerating from seed + nodeId + tick
+   * ensures the type may change while remaining deterministic and verifiable.
+   */
+  private rotateChallenges(currentTick: number): void {
+    for (const [sectorKey, sector] of this.sectorManager.getAllSectors()) {
+      // Count active bots for dynamic difficulty
+      let activeBots = 0;
+      for (const player of this.players.values()) {
+        if (player.subscribedSectors.has(sectorKey)) activeBots++;
+      }
+
+      for (const node of sector.nodes) {
+        if (node.owner === null && node.challenge !== null) {
+          node.challenge = generateChallenge(
+            this.worldSeed,
+            node.nodeId,
+            currentTick,
+            activeBots,
+          );
+        }
+      }
     }
   }
 }

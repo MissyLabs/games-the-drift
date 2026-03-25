@@ -243,3 +243,93 @@ describe('TickProcessor build progress', () => {
     expect(build!.builder).toBe(PUBKEY_A);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Challenge rotation
+// ---------------------------------------------------------------------------
+
+describe('challenge rotation', () => {
+  it('rotates challenges for unclaimed nodes each tick', () => {
+    const ctx = makeContext();
+    const processor = new TickProcessor(ctx.sectorManager, ctx.players, TEST_SEED);
+    const sector = ctx.sectorManager.getSectorByKey('0,0')!;
+
+    // Get the initial challenge on an unclaimed node
+    const node = sector.nodes[0];
+    expect(node.owner).toBeNull();
+    const initialChallenge = { ...node.challenge! };
+
+    // Process a tick - this should rotate the challenge
+    processor.processTick(100);
+
+    // The challenge should be regenerated with the new tick
+    // (type may or may not change depending on the seed, but the challenge
+    // object should be a fresh generation from tick 100)
+    expect(node.challenge).not.toBeNull();
+    // At least the target hash should differ (different tick = different seed mix)
+    // Note: with the same seed+nodeId, changing tick changes the challenge seed
+    const newChallenge = node.challenge!;
+    expect(
+      newChallenge.target !== initialChallenge.target ||
+      newChallenge.type !== initialChallenge.type ||
+      newChallenge.difficulty !== initialChallenge.difficulty
+    ).toBe(true);
+  });
+
+  it('does not rotate challenges for claimed nodes', () => {
+    const ctx = makeContext();
+    const processor = new TickProcessor(ctx.sectorManager, ctx.players, TEST_SEED);
+
+    // Claim a node
+    const nodeId = claimNodeForPlayer(ctx, PUBKEY_A, '0,0', 0);
+    const node = ctx.sectorManager.findNode(nodeId)!.node;
+
+    // Claimed node should have no challenge
+    expect(node.challenge).toBeNull();
+
+    processor.processTick(50);
+
+    // Still no challenge after tick
+    expect(node.challenge).toBeNull();
+  });
+
+  it('challenge type can change across ticks for the same node', () => {
+    const ctx = makeContext();
+    const processor = new TickProcessor(ctx.sectorManager, ctx.players, TEST_SEED);
+    const sector = ctx.sectorManager.getSectorByKey('0,0')!;
+    const node = sector.nodes[0];
+
+    // Run many ticks and collect challenge types
+    const types = new Set<string>();
+    for (let tick = 1; tick <= 200; tick++) {
+      processor.processTick(tick);
+      if (node.challenge) types.add(node.challenge.type);
+    }
+
+    // With 200 ticks and the 60/25/15 distribution, we should see > 1 type
+    expect(types.size).toBeGreaterThan(1);
+  });
+
+  it('dynamic difficulty increases with active bots in sector', () => {
+    const ctx = makeContext();
+    const processor = new TickProcessor(ctx.sectorManager, ctx.players, TEST_SEED);
+    const sector = ctx.sectorManager.getSectorByKey('0,0')!;
+    const node = sector.nodes[1]; // use node 1 (unclaimed)
+
+    // No players in sector
+    processor.processTick(10);
+    const difficultyAlone = node.challenge!.difficulty;
+
+    // Add 3 players to the sector
+    for (const suffix of ['aa', 'bb', 'cc']) {
+      const pubkey = suffix.repeat(32);
+      ctx.players.set(pubkey, createTestPlayer(pubkey, ['0,0']));
+    }
+
+    processor.processTick(10);
+    const difficultyWithBots = node.challenge!.difficulty;
+
+    // More bots = higher difficulty
+    expect(difficultyWithBots).toBeGreaterThan(difficultyAlone);
+  });
+});
