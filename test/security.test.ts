@@ -333,9 +333,8 @@ describe('Scoring with cooperation metrics', () => {
 // Rate limiting
 // ---------------------------------------------------------------------------
 
-describe('Rate limiting', () => {
+describe('Rate limiting and cooldown', () => {
   it('invalid request counter increments correctly', () => {
-    // Simulates the DriftHost tracking
     const counts = new Map<string, number>();
     function trackInvalid(pubkey: string): number {
       const count = (counts.get(pubkey) ?? 0) + 1;
@@ -354,19 +353,81 @@ describe('Rate limiting', () => {
   it('counter resets between ticks', () => {
     const counts = new Map<string, number>();
     counts.set(PUBKEY_A, 5);
-    // Simulate tick boundary
     counts.clear();
     expect(counts.get(PUBKEY_A)).toBeUndefined();
   });
 
-  it('threshold at 10 triggers warning', () => {
+  it('threshold at 10 triggers cooldown', () => {
+    // Simulates cooldown logic
+    const COOLDOWN_THRESHOLD = 10;
+    const COOLDOWN_DURATION_MS = 30_000;
     const counts = new Map<string, number>();
-    for (let i = 0; i < 10; i++) {
-      counts.set(PUBKEY_A, (counts.get(PUBKEY_A) ?? 0) + 1);
+    const cooldowns = new Map<string, number>();
+
+    function trackInvalid(pubkey: string): void {
+      const count = (counts.get(pubkey) ?? 0) + 1;
+      counts.set(pubkey, count);
+      if (count >= COOLDOWN_THRESHOLD && !cooldowns.has(pubkey)) {
+        cooldowns.set(pubkey, Date.now() + COOLDOWN_DURATION_MS);
+      }
     }
-    expect(counts.get(PUBKEY_A)).toBe(10);
-    // At 10, should trigger warning (>= 10 check)
-    expect(counts.get(PUBKEY_A)! >= 10).toBe(true);
+
+    for (let i = 0; i < 10; i++) {
+      trackInvalid(PUBKEY_A);
+    }
+    expect(cooldowns.has(PUBKEY_A)).toBe(true);
+    expect(cooldowns.has(PUBKEY_B)).toBe(false);
+  });
+
+  it('cooldown expires after duration', () => {
+    const cooldowns = new Map<string, number>();
+    cooldowns.set(PUBKEY_A, Date.now() - 1000); // expired 1s ago
+
+    function isInCooldown(pubkey: string): boolean {
+      const expiresAt = cooldowns.get(pubkey);
+      if (expiresAt === undefined) return false;
+      if (Date.now() >= expiresAt) {
+        cooldowns.delete(pubkey);
+        return false;
+      }
+      return true;
+    }
+
+    expect(isInCooldown(PUBKEY_A)).toBe(false);
+    expect(cooldowns.has(PUBKEY_A)).toBe(false); // cleaned up
+  });
+
+  it('active cooldown blocks messages', () => {
+    const cooldowns = new Map<string, number>();
+    cooldowns.set(PUBKEY_A, Date.now() + 30_000); // 30s from now
+
+    function isInCooldown(pubkey: string): boolean {
+      const expiresAt = cooldowns.get(pubkey);
+      if (expiresAt === undefined) return false;
+      if (Date.now() >= expiresAt) {
+        cooldowns.delete(pubkey);
+        return false;
+      }
+      return true;
+    }
+
+    expect(isInCooldown(PUBKEY_A)).toBe(true);
+    expect(isInCooldown(PUBKEY_B)).toBe(false);
+  });
+
+  it('cooldown prune removes expired entries', () => {
+    const cooldowns = new Map<string, number>();
+    cooldowns.set('expired1', Date.now() - 5000);
+    cooldowns.set('expired2', Date.now() - 1000);
+    cooldowns.set('active', Date.now() + 30_000);
+
+    const now = Date.now();
+    for (const [key, expiresAt] of cooldowns) {
+      if (now >= expiresAt) cooldowns.delete(key);
+    }
+
+    expect(cooldowns.size).toBe(1);
+    expect(cooldowns.has('active')).toBe(true);
   });
 });
 

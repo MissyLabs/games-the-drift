@@ -605,6 +605,12 @@ export class DriftHost {
       const payload = decodePayload<{ type: string; timestamp?: number; signature?: string }>(envelope.payload);
       const senderPubkey = envelope.senderPubkeyHex ?? '';
 
+      // Rate limiting: reject messages from players in cooldown
+      if (this.isInCooldown(senderPubkey)) {
+        console.warn(`[DriftHost] Message from cooldown player ${senderPubkey.slice(0, 16)}... rejected`);
+        return;
+      }
+
       // Timestamp validation: reject stale or future-dated messages
       if (!this.isTimestampValid(payload.timestamp)) {
         console.warn(`[DriftHost] Stale/future message rejected from ${senderPubkey.slice(0, 16)}... (ts: ${payload.timestamp})`);
@@ -729,6 +735,15 @@ export class DriftHost {
   /** Track invalid requests per player per tick for rate limiting. */
   private invalidRequestCounts: Map<string, number> = new Map();
 
+  /** Cooldown: pubkey → timestamp when cooldown expires. Players in cooldown have DMs rejected. */
+  private readonly cooldowns: Map<string, number> = new Map();
+
+  /** Number of invalid requests before cooldown is triggered. */
+  private static readonly COOLDOWN_THRESHOLD = 10;
+
+  /** Duration of cooldown in milliseconds (30 seconds). */
+  private static readonly COOLDOWN_DURATION_MS = 30_000;
+
   /**
    * Dedup cache: maps message content hash → timestamp of first receipt.
    * Prevents replay attacks by rejecting duplicate messages within the
@@ -745,10 +760,25 @@ export class DriftHost {
   private trackInvalidRequest(pubkey: string): void {
     const count = (this.invalidRequestCounts.get(pubkey) ?? 0) + 1;
     this.invalidRequestCounts.set(pubkey, count);
-    if (count >= 10) {
-      console.warn(`[DriftHost] Player ${pubkey.slice(0, 16)}... exceeded invalid request limit (${count})`);
-      // Could implement temporary cooldown here
+    if (count >= DriftHost.COOLDOWN_THRESHOLD && !this.cooldowns.has(pubkey)) {
+      const expiresAt = Date.now() + DriftHost.COOLDOWN_DURATION_MS;
+      this.cooldowns.set(pubkey, expiresAt);
+      console.warn(
+        `[DriftHost] Player ${pubkey.slice(0, 16)}... placed in cooldown ` +
+        `for ${DriftHost.COOLDOWN_DURATION_MS / 1000}s (${count} invalid requests)`,
+      );
     }
+  }
+
+  /** Check if a player is in cooldown. Returns true if their messages should be rejected. */
+  private isInCooldown(pubkey: string): boolean {
+    const expiresAt = this.cooldowns.get(pubkey);
+    if (expiresAt === undefined) return false;
+    if (Date.now() >= expiresAt) {
+      this.cooldowns.delete(pubkey);
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -1366,6 +1396,12 @@ export class DriftHost {
     const dedupCutoff = Date.now() - MESSAGE_MAX_AGE_MS;
     for (const [key, ts] of this.dedupCache) {
       if (ts < dedupCutoff) this.dedupCache.delete(key);
+    }
+
+    // Prune expired cooldowns
+    const now = Date.now();
+    for (const [key, expiresAt] of this.cooldowns) {
+      if (now >= expiresAt) this.cooldowns.delete(key);
     }
 
     // Broadcast the tick heartbeat.
