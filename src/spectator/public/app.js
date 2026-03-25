@@ -587,7 +587,7 @@
 
     var html = '';
     world.players.forEach(function (p) {
-      html += '<div class="player-entry">';
+      html += '<div class="player-entry" data-pubkey="' + p.pubkeyHex + '" style="cursor:pointer" title="Click to filter events by this bot">';
       html += '<div class="player-color-dot" style="background:' + getBotColor(p.pubkeyHex) + '"></div>';
       html += '<span class="player-key">' + shortKey(p.pubkeyHex) + '</span>';
       html += '<div class="player-resources">';
@@ -600,6 +600,14 @@
     });
 
     playersList.innerHTML = html;
+    // Click on player entry to filter events
+    playersList.querySelectorAll('.player-entry[data-pubkey]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var pubkey = el.dataset.pubkey;
+        if (botFilterEl) botFilterEl.value = pubkey;
+        applyBotFilter(pubkey);
+      });
+    });
     updateBotFilterOptions();
   }
 
@@ -759,6 +767,7 @@
   var statStructures = document.getElementById('stat-structures');
   var statTeleporters = document.getElementById('stat-teleporters');
   var statAlliances = document.getElementById('stat-alliances');
+  var statProduction = document.getElementById('stat-production');
 
   function renderStats() {
     if (!world) return;
@@ -766,11 +775,15 @@
     var claims = 0;
     var structures = 0;
     var teleporters = 0;
+    var totalProduction = 0;
 
     if (world.sectors) {
       world.sectors.forEach(function (s) {
         s.nodes.forEach(function (n) {
-          if (n.owner) claims++;
+          if (n.owner) {
+            claims++;
+            totalProduction += n.productionRate || 0;
+          }
           if (n.structures) {
             structures += n.structures.length;
             n.structures.forEach(function (st) {
@@ -786,6 +799,7 @@
     if (statStructures) statStructures.textContent = structures;
     if (statTeleporters) statTeleporters.textContent = teleporters;
     if (statAlliances) statAlliances.textContent = (world.alliances ? world.alliances.length : 0);
+    if (statProduction) statProduction.textContent = totalProduction;
   }
 
   // -----------------------------------------------------------------------

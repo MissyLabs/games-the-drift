@@ -527,6 +527,12 @@ main {
   font-weight: bold;
 }
 
+/* Player entry hover */
+.player-entry:hover {
+  background: var(--bg-tertiary);
+  border-radius: 3px;
+}
+
 /* Structure health bars */
 .health-bar {
   width: 100%;
