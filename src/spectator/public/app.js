@@ -511,9 +511,13 @@
       html += '<div class="detail-node-id">' + node.nodeId + ' [' + node.resource + ']</div>';
 
       if (node.owner) {
-        html += '<div class="detail-owner">' + shortKey(node.owner) + '</div>';
+        html += '<div class="detail-owner" style="color:' + getBotColor(node.owner) + '">' + shortKey(node.owner) + '</div>';
       } else {
         html += '<div class="detail-unclaimed">Unclaimed</div>';
+      }
+
+      if (node.productionRate) {
+        html += '<div style="font-size:0.65rem;color:var(--text-dim)">Production: ' + node.productionRate + '/tick</div>';
       }
 
       if (node.structures && node.structures.length > 0) {
@@ -521,8 +525,17 @@
         node.structures.forEach(function (s) {
           var label = s.type;
           if (s.level > 1) label += ' L' + s.level;
-          if (s.buildProgress < 100) label += ' (' + s.buildProgress + '%)';
+          if (s.buildProgress < 100) label += ' (building ' + s.buildProgress + '%)';
           html += '<span class="structure-badge">' + label + '</span>';
+          // Health bar for completed structures
+          if (s.buildProgress >= 100 && typeof s.health === 'number') {
+            var healthPct = Math.max(0, Math.min(100, s.health));
+            var healthColor = healthPct > 60 ? 'var(--accent-green)' :
+                              healthPct > 30 ? 'var(--accent-yellow)' : 'var(--accent-red)';
+            html += '<div class="health-bar" title="Health: ' + healthPct + '%">';
+            html += '<div class="health-fill" style="width:' + healthPct + '%;background:' + healthColor + '"></div>';
+            html += '</div>';
+          }
         });
         html += '</div>';
       }
