@@ -116,15 +116,20 @@ export function generateChallenge(
   nodeId: string,
   tick: number,
   activeBotCount: number = 0,
+  teleporterCount: number = 0,
 ): Challenge {
   const challengeSeed = hashHex(seed, 'challenge', nodeId, `${tick}`);
 
-  // Dynamic difficulty: base + bot scaling + distance bonus
+  // Dynamic difficulty: base + bot scaling + distance bonus + teleporter network bonus
   // Each bot beyond the first adds 1 bit of difficulty
   // Distance from origin adds up to 5 bits
+  // Each 3 teleporters in the sector's vicinity adds 1 bit (teleporter networks
+  // make sectors easier to reach, so challenges should be harder to compensate)
+  const teleporterBonus = Math.floor(teleporterCount / 3);
   const dynamicDifficulty = CHALLENGE_DIFFICULTY_BASE
     + Math.max(0, activeBotCount - 1)
-    + distanceDifficultyBonus(nodeId);
+    + distanceDifficultyBonus(nodeId)
+    + teleporterBonus;
 
   // Choose challenge type deterministically
   const challengeType = chooseChallengeType(seed, nodeId, tick);

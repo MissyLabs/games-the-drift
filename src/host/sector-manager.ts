@@ -66,6 +66,23 @@ export class SectorManager {
   }
 
   /**
+   * Count completed teleporter structures in a given sector.
+   * Used for dynamic difficulty scaling — sectors with teleporters are easier
+   * to reach, so their challenges should be harder.
+   */
+  countTeleportersInSector(sectorKey: string): number {
+    const sector = this.sectors.get(sectorKey);
+    if (!sector) return 0;
+    let count = 0;
+    for (const node of sector.nodes) {
+      count += node.structures.filter(
+        s => s.type === 'teleporter' && s.buildProgress >= 100,
+      ).length;
+    }
+    return count;
+  }
+
+  /**
    * Validate a teleport request: both source and destination must have completed
    * teleporter structures owned by the requesting player (or an ally).
    */

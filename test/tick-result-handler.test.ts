@@ -52,6 +52,7 @@ function makeMockCtx(overrides: Partial<TickResultContext> = {}): TickResultCont
       getAllSectors: vi.fn().mockReturnValue(new Map()),
       getOwnedNodes: vi.fn().mockReturnValue([]),
       getBuildQueue: vi.fn().mockReturnValue(new Map()),
+      countTeleportersInSector: vi.fn().mockReturnValue(0),
     } as any,
     allianceManager: {
       expireAlliances: vi.fn().mockReturnValue([]),

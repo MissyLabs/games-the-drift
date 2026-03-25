@@ -434,6 +434,14 @@ export class TickProcessor {
         if (player.subscribedSectors.has(sectorKey)) activeBots++;
       }
 
+      // Count teleporters in this sector for difficulty scaling
+      let teleporterCount = 0;
+      for (const node of sector.nodes) {
+        teleporterCount += node.structures.filter(
+          s => s.type === 'teleporter' && s.buildProgress >= 100,
+        ).length;
+      }
+
       for (const node of sector.nodes) {
         if (node.owner === null && node.challenge !== null) {
           node.challenge = generateChallenge(
@@ -441,6 +449,7 @@ export class TickProcessor {
             node.nodeId,
             currentTick,
             activeBots,
+            teleporterCount,
           );
         }
       }

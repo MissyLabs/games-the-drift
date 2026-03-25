@@ -133,11 +133,13 @@ export class TickResultHandler {
       const found = ctx.sectorManager.findNode(decay.nodeId);
       if (found && found.node.challenge === null) {
         const activeBots = ctx.countActiveBotsInSector(decay.sectorKey);
+        const teleporterCount = ctx.sectorManager.countTeleportersInSector(decay.sectorKey);
         found.node.challenge = generateChallenge(
           ctx.seed,
           decay.nodeId,
           ctx.currentTick,
           activeBots,
+          teleporterCount,
         );
       }
 
