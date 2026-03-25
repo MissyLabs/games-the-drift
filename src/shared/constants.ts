@@ -251,3 +251,25 @@ export const CRAFTING_RECIPES: readonly CraftingRecipe[] = [
     craftTicks: 4,
   },
 ] as const;
+
+// ---------------------------------------------------------------------------
+// Optimization challenge tuning
+// ---------------------------------------------------------------------------
+
+/** Number of polynomial coefficients in an optimization challenge. */
+export const OPTIMIZATION_NUM_COEFFICIENTS = 8;
+
+/** Maximum value for each coefficient (range is 1..OPTIMIZATION_COEFFICIENT_MAX). */
+export const OPTIMIZATION_COEFFICIENT_MAX = 8;
+
+/** Base target score before difficulty adjustment. */
+export const OPTIMIZATION_BASE_TARGET = 2000;
+
+/** Minimum target score (floor after difficulty reduction). */
+export const OPTIMIZATION_MIN_TARGET = 500;
+
+/** Difficulty multiplier subtracted per difficulty level. */
+export const OPTIMIZATION_DIFFICULTY_MULTIPLIER = 50;
+
+/** Score normalisation modulus (keeps scores within uint16 range). */
+export const OPTIMIZATION_SCORE_MODULUS = 65536;

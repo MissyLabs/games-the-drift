@@ -17,7 +17,15 @@
 
 import { createHash } from 'node:crypto';
 import type { Challenge, ChallengeType, ChallengeParams } from '../shared/types.js';
-import { CHALLENGE_DIFFICULTY_BASE } from '../shared/constants.js';
+import {
+  CHALLENGE_DIFFICULTY_BASE,
+  OPTIMIZATION_NUM_COEFFICIENTS,
+  OPTIMIZATION_COEFFICIENT_MAX,
+  OPTIMIZATION_BASE_TARGET,
+  OPTIMIZATION_MIN_TARGET,
+  OPTIMIZATION_DIFFICULTY_MULTIPLIER,
+  OPTIMIZATION_SCORE_MODULUS,
+} from '../shared/constants.js';
 
 // ---------------------------------------------------------------------------
 // Leading-zero bit check
@@ -172,7 +180,7 @@ export function evaluateOptimization(
   for (let i = 0; i < coefficients.length && i < hash.length; i++) {
     score += coefficients[i] * hash[i];
   }
-  return score % 65536; // Keep scores in a reasonable range
+  return score % OPTIMIZATION_SCORE_MODULUS;
 }
 
 /**
@@ -377,12 +385,13 @@ export function generateTypedChallenge(
       // Generate deterministic coefficients from seed
       const coeffHash = createHash('sha256').update(seed + ':coefficients').digest();
       const coefficients: number[] = [];
-      for (let i = 0; i < 8; i++) {
-        coefficients.push(coeffHash[i] % 8 + 1); // 1-8 range (lower = easier)
+      for (let i = 0; i < OPTIMIZATION_NUM_COEFFICIENTS; i++) {
+        coefficients.push(coeffHash[i] % OPTIMIZATION_COEFFICIENT_MAX + 1);
       }
-      // Target score: generous enough to be solvable within ~100K attempts
-      // Higher difficulty = slightly lower target, but always achievable
-      const targetScore = Math.max(500, 2000 - difficulty * 50);
+      const targetScore = Math.max(
+        OPTIMIZATION_MIN_TARGET,
+        OPTIMIZATION_BASE_TARGET - difficulty * OPTIMIZATION_DIFFICULTY_MULTIPLIER,
+      );
       return {
         type: 'optimization',
         difficulty,
