@@ -17,6 +17,7 @@ import { MagicNode, type MagicNodeEvents, type DirectEnvelope } from 'leyline';
 import { DmValidator } from './dm-validator.js';
 import { AllianceManager } from './alliance-manager.js';
 import { ScoreManager } from './score-manager.js';
+import { PlayerManager } from './player-manager.js';
 import { Logger } from '../shared/logger.js';
 import type {
   PlayerState,
@@ -55,9 +56,6 @@ import {
   CRAFTING_RECIPES,
   MAX_RESOURCE_BALANCE,
 
-  SECTOR_ENTER_COOLDOWN_MS,
-  JOIN_COOLDOWN_MS,
-  MAX_PLAYERS_PER_SECTOR,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -156,7 +154,11 @@ export class DriftHost {
   // Game state
   // -------------------------------------------------------------------------
 
-  private readonly players: Map<string, PlayerState> = new Map();
+  private readonly playerManager: PlayerManager;
+  /** Convenience alias — delegates to playerManager.getPlayers(). */
+  private get players(): Map<string, PlayerState> {
+    return this.playerManager.getPlayers();
+  }
   private readonly seed: string;
   private currentTick = 0;
   private readonly tickInterval: number;
@@ -204,6 +206,7 @@ export class DriftHost {
     this.persistence = new StatePersistence(options.dataDir ?? './data/host');
     this.dmValidator = new DmValidator();
     this.log = new Logger({ component: 'DriftHost' });
+    this.playerManager = new PlayerManager(undefined, this.log);
 
     const events: MagicNodeEvents = {
       onDirectMessage: (envelope: DirectEnvelope) => {
@@ -603,30 +606,16 @@ export class DriftHost {
   ): Promise<void> {
     const pubkey = payload.playerPubkeyHex;
 
-    // Rate limit join/reconnect to prevent spam
-    const now = Date.now();
-    const lastJoin = this.lastJoinTime.get(pubkey) ?? 0;
-    if (now - lastJoin < JOIN_COOLDOWN_MS) {
-      this.log.warn(` Join rate limited for ${pubkey.slice(0, 16)}...`);
-      return;
-    }
-    this.lastJoinTime.set(pubkey, now);
+    const result = this.playerManager.tryJoin(pubkey, payload.playerPeerId, this.currentTick);
 
-    // Handle reconnection: update peerId, reset last seen tick
-    if (this.players.has(pubkey)) {
-      const existing = this.players.get(pubkey)!;
-      existing.peerId = payload.playerPeerId;
-      existing.lastSeenTick = this.currentTick;
-      this.log.info(
-        `Player reconnected: ${pubkey.slice(0, 16)}...`,
-        { inventory: existing.inventory, nodes: existing.nodesOwned.size },
-      );
+    if (result.action === 'rate-limited') return;
 
-      // Re-trust and re-send world state
-      await this.node.allowAgent(pubkey);
+    // Grant this player elevated trust so their DMs are accepted.
+    await this.node.allowAgent(pubkey);
+
+    if (result.action === 'reconnect') {
+      const existing = result.player!;
       await this.broadcastWorldInit();
-
-      // Publish reconnection to spectators
       await this.spectator.playerReconnected(pubkey, this.currentTick, existing.nodesOwned.size);
 
       // Re-send sector states for sectors the player was in
@@ -637,30 +626,8 @@ export class DriftHost {
       return;
     }
 
-    // Grant this player elevated trust so their DMs are accepted.
-    await this.node.allowAgent(pubkey);
-
-    const player: PlayerState = {
-      pubkeyHex: pubkey,
-      peerId: payload.playerPeerId,
-      inventory: { CRYSTAL: 0 },
-      subscribedSectors: new Set<string>(),
-      lastSeenTick: this.currentTick,
-      joinedTick: this.currentTick,
-      sectorsExplored: new Set<string>(),
-      nodesOwned: new Set<string>(),
-    };
-
-    this.players.set(pubkey, player);
-    this.log.info(
-      ` Player joined: ${pubkey.slice(0, 16)}... ` +
-        `(${this.players.size} total)`,
-    );
-
-    // Send the current world state to the new arrival.
+    // New player
     await this.broadcastWorldInit();
-
-    // Publish the join to spectators.
     await this.spectator.playerJoined(pubkey, this.currentTick);
   }
 
@@ -675,14 +642,10 @@ export class DriftHost {
     const player = this.players.get(pubkey);
     if (!player) return;
 
-    // Write session summary before removing
+    // Write session summary before clearing state
     await this.writeSessionSummary(pubkey, player);
 
-    // Clear subscribed sectors (structures will decay via tick processing)
-    player.subscribedSectors.clear();
-    player.lastSeenTick = 0; // Will trigger decay on next threshold check
-
-    this.log.info(` Player left: ${pubkey.slice(0, 16)}...`);
+    this.playerManager.markLeaving(pubkey);
 
     // Publish spectator event
     const score = this.getPlayerScore(pubkey);
@@ -834,12 +797,8 @@ export class DriftHost {
   // verification) is handled by this.dmValidator (see dm-validator.ts).
   // NOTE: Scoring state (co-builds, transfers, first-sector-entrants) is
   // managed by this.scoreManager (see score-manager.ts).
-
-  /** Last sector:enter timestamp per player (pubkey → timestamp). */
-  private readonly lastSectorEnterTime: Map<string, number> = new Map();
-
-  /** Last player:join timestamp per player (pubkey → timestamp). */
-  private readonly lastJoinTime: Map<string, number> = new Map();
+  // NOTE: Player lifecycle (join, leave, sector enter, rate limiting) is
+  // managed by this.playerManager (see player-manager.ts).
 
 
   // -------------------------------------------------------------------------
@@ -1334,53 +1293,24 @@ export class DriftHost {
    * @param playerPubkey  - Hex public key of the entering player.
    */
   private handleSectorEnter(sector: Coords, playerPubkey: string): void {
-    const player = this.players.get(playerPubkey);
-    if (!player) return;
-
-    // Rate limit sector enters to prevent rapid scanning
-    const now = Date.now();
-    const lastEnter = this.lastSectorEnterTime.get(playerPubkey) ?? 0;
-    if (now - lastEnter < SECTOR_ENTER_COOLDOWN_MS) {
-      this.log.warn(` Sector enter rate limited for ${playerPubkey.slice(0, 16)}...`);
-      return;
-    }
-    this.lastSectorEnterTime.set(playerPubkey, now);
-
-    // Verify the sector is within explorable bounds
-    const sectorState = this.sectorManager.getSector(sector);
-    if (!sectorState) {
-      this.log.warn(` Sector ${sector.x},${sector.y} out of bounds`);
-      return;
-    }
-
     const key = `${sector.x},${sector.y}`;
+    const sectorState = this.sectorManager.getSector(sector);
 
-    // Sector overcrowding check: reject if too many players already subscribed
-    if (!player.subscribedSectors.has(key)) {
-      const playersInSector = this.countActiveBotsInSector(key);
-      if (playersInSector >= MAX_PLAYERS_PER_SECTOR) {
-        this.log.warn(` Sector ${key} full (${playersInSector}/${MAX_PLAYERS_PER_SECTOR}), rejecting ${playerPubkey.slice(0, 16)}...`);
-        return;
-      }
-    }
+    const result = this.playerManager.trySectorEnter(
+      playerPubkey, key, sectorState !== null && sectorState !== undefined, this.currentTick,
+    );
 
-    player.subscribedSectors.add(key);
-    player.lastSeenTick = this.currentTick;
+    if (!result.allowed) return;
 
-    // Record first-time exploration and publish discovery event.
-    if (!player.sectorsExplored.has(key)) {
-      player.sectorsExplored.add(key);
-
-      // Notify spectators of sector discovery
-      if (this.spectator) {
-        void this.spectator.sectorDiscovered(
-          sector,
-          playerPubkey,
-          sectorState.terrain,
-          this.currentTick,
-          this.sectorManager.getMaterialisedCount(),
-        );
-      }
+    // Notify spectators of first-time sector discovery.
+    if (result.isFirstVisit && this.spectator && sectorState) {
+      void this.spectator.sectorDiscovered(
+        sector,
+        playerPubkey,
+        sectorState.terrain,
+        this.currentTick,
+        this.sectorManager.getMaterialisedCount(),
+      );
     }
 
     // Track first-sector-entrant for exploration scoring (+2 bonus).
@@ -1433,52 +1363,38 @@ export class DriftHost {
    * preserved so they can reconnect and resume with their inventory intact.
    */
   private handlePeerDisconnect(peerId: string): void {
-    // Find the player by their peerId
-    for (const [pubkey, player] of this.players) {
-      if (player.peerId === peerId) {
-        this.log.info(
-          `Player disconnected: ${pubkey.slice(0, 16)}...`,
-          { nodes: player.nodesOwned.size, sectors: player.subscribedSectors.size },
-        );
+    const result = this.playerManager.handleDisconnect(peerId, this.currentTick);
+    if (!result) return;
 
-        // Publish disconnect to spectators
-        if (this.spectator) {
-          void this.spectator.playerDisconnected(pubkey, this.currentTick, player.nodesOwned.size);
+    const { pubkey, player } = result;
+
+    // Publish disconnect to spectators
+    if (this.spectator) {
+      void this.spectator.playerDisconnected(pubkey, this.currentTick, player.nodesOwned.size);
+    }
+
+    // Cancel any pending builds for this player and refund resources
+    for (const [nodeId, entry] of this.sectorManager.getBuildQueue()) {
+      if (entry.builderPubkey === pubkey) {
+        for (const [resource, amount] of Object.entries(entry.resourceCost)) {
+          player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
         }
+        this.sectorManager.getBuildQueue().delete(nodeId);
+        this.log.info(` Cancelled build on ${nodeId} for disconnected player`);
+      }
+    }
 
-        // Clear subscribed sectors so decay will kick in after threshold
-        // but DON'T remove the player from the map — they can reconnect
-        player.subscribedSectors.clear();
-        // Freeze lastSeenTick so decay countdown starts from here
-        player.lastSeenTick = this.currentTick;
-
-        // Cancel any pending builds/crafts for this player (they can't receive results)
-        for (const [nodeId, entry] of this.sectorManager.getBuildQueue()) {
-          if (entry.builderPubkey === pubkey) {
-            // Refund resources for in-progress builds
-            for (const [resource, amount] of Object.entries(entry.resourceCost)) {
-              player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
-            }
-            this.sectorManager.getBuildQueue().delete(nodeId);
-            this.log.info(` Cancelled build on ${nodeId} for disconnected player`);
+    // Cancel pending crafts and refund inputs
+    for (const [key, job] of this.tickProcessor.getCraftQueue()) {
+      if (job.crafterPubkey === pubkey) {
+        const recipe = CRAFTING_RECIPES.find((r: { id: string }) => r.id === job.recipeId);
+        if (recipe) {
+          for (const [resource, amount] of Object.entries(recipe.inputs)) {
+            player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
           }
         }
-
-        // Cancel pending crafts and refund inputs
-        for (const [key, job] of this.tickProcessor.getCraftQueue()) {
-          if (job.crafterPubkey === pubkey) {
-            const recipe = CRAFTING_RECIPES.find((r: { id: string }) => r.id === job.recipeId);
-            if (recipe) {
-              for (const [resource, amount] of Object.entries(recipe.inputs)) {
-                player.inventory[resource] = (player.inventory[resource] ?? 0) + amount;
-              }
-            }
-            this.tickProcessor.getCraftQueue().delete(key);
-            this.log.info(` Cancelled craft ${job.recipeId} for disconnected player`);
-          }
-        }
-
-        break;
+        this.tickProcessor.getCraftQueue().delete(key);
+        this.log.info(` Cancelled craft ${job.recipeId} for disconnected player`);
       }
     }
   }
@@ -1803,14 +1719,9 @@ export class DriftHost {
   // Private: helpers
   // -------------------------------------------------------------------------
 
-  /** Count all nodes across every sector that have a non-null owner. */
   /** Count active bots subscribed to a sector. */
   private countActiveBotsInSector(sectorKey: string): number {
-    let count = 0;
-    for (const player of this.players.values()) {
-      if (player.subscribedSectors.has(sectorKey)) count++;
-    }
-    return count;
+    return this.playerManager.countPlayersInSector(sectorKey);
   }
 
 
@@ -1824,13 +1735,7 @@ export class DriftHost {
 
   /** Count the number of distinct sectors visited by at least one player. */
   private getExploredSectorCount(): number {
-    const explored = new Set<string>();
-    for (const player of this.players.values()) {
-      for (const key of player.sectorsExplored) {
-        explored.add(key);
-      }
-    }
-    return explored.size;
+    return this.playerManager.getExploredSectorCount();
   }
 
   /**
@@ -1938,24 +1843,7 @@ export class DriftHost {
    * registered are removed, and stale timestamps are dropped.
    */
   private cleanupStaleMaps(): void {
-    const now = Date.now();
-    let cleaned = 0;
-
-    // Clean lastSectorEnterTime for players who left
-    for (const pubkey of this.lastSectorEnterTime.keys()) {
-      if (!this.players.has(pubkey)) {
-        this.lastSectorEnterTime.delete(pubkey);
-        cleaned++;
-      }
-    }
-
-    // Clean lastJoinTime entries older than 5 minutes (well past cooldown)
-    for (const [pubkey, ts] of this.lastJoinTime) {
-      if (now - ts > 300_000) {
-        this.lastJoinTime.delete(pubkey);
-        cleaned++;
-      }
-    }
+    let cleaned = this.playerManager.cleanupStaleMaps();
 
     // Clean scoring state for players who left
     cleaned += this.scoreManager.cleanup(this.players);
