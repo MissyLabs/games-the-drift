@@ -494,6 +494,12 @@ main {
   color: #fff;
 }
 
+/* Pause indicator */
+#pause-indicator {
+  font-size: 0.6rem;
+  color: var(--accent-yellow);
+}
+
 /* Tick pulse animation on sector cells */
 .sector-cell.tick-pulse {
   animation: tickPulse 0.5s ease-out;

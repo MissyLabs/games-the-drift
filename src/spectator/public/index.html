@@ -102,6 +102,9 @@
             <option value="all">All Bots</option>
           </select>
           <button id="clear-events" class="filter-btn" title="Clear event log">Clear</button>
+          <button id="pause-events" class="filter-btn" title="Pause event log (p)">Pause</button>
+          <span id="pause-indicator" style="display:none;font-size:0.6rem;color:var(--accent-yellow)"></span>
+          <button id="mute-toasts" class="filter-btn" title="Mute toast notifications (m)">Mute</button>
         </div>
         <div id="event-log"></div>
       </section>
@@ -117,6 +120,8 @@
         <tr><td><kbd>Arrow keys</kbd></td><td>Navigate sectors</td></tr>
         <tr><td><kbd>Escape</kbd></td><td>Deselect sector</td></tr>
         <tr><td><kbd>c</kbd></td><td>Clear event log</td></tr>
+        <tr><td><kbd>p</kbd></td><td>Pause / resume event log</td></tr>
+        <tr><td><kbd>m</kbd></td><td>Mute / unmute toast notifications</td></tr>
         <tr><td><kbd>?</kbd></td><td>Toggle this help</td></tr>
       </table>
       <h2 style="margin-top:12px">Game Overview</h2>

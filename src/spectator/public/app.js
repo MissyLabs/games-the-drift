@@ -32,6 +32,12 @@
   var knownTickInterval = 60000;
   /** Total event count for the status bar. */
   var totalEventCount = 0;
+  /** Whether toast notifications are muted. */
+  var toastsMuted = false;
+  /** Whether the event log is paused (buffered events shown on resume). */
+  var eventsPaused = false;
+  /** Buffered events while paused. */
+  var pausedEventBuffer = [];
 
   // -----------------------------------------------------------------------
   // DOM references
@@ -680,7 +686,7 @@
   var toastContainer = document.getElementById('toast-container');
 
   function showToast(message, type) {
-    if (!toastContainer) return;
+    if (!toastContainer || toastsMuted) return;
     var toast = document.createElement('div');
     toast.className = 'toast toast-' + (type || 'info');
     toast.textContent = message;
@@ -941,6 +947,18 @@
   // -----------------------------------------------------------------------
 
   function addEventLogEntry(event) {
+    // Buffer events while paused
+    if (eventsPaused) {
+      pausedEventBuffer.push(event);
+      if (pausedEventBuffer.length > MAX_EVENTS) pausedEventBuffer.shift();
+      updatePauseIndicator();
+      return;
+    }
+
+    insertEventEntry(event);
+  }
+
+  function insertEventEntry(event) {
     var entry = document.createElement('div');
     entry.className = 'event-entry';
 
@@ -975,6 +993,41 @@
     // Trim old entries.
     while (eventLog.children.length > MAX_EVENTS) {
       eventLog.removeChild(eventLog.lastChild);
+    }
+  }
+
+  function toggleEventPause() {
+    eventsPaused = !eventsPaused;
+    var btn = document.getElementById('pause-events');
+    if (btn) {
+      btn.textContent = eventsPaused ? 'Resume' : 'Pause';
+      btn.title = eventsPaused ? 'Resume live event log' : 'Pause event log';
+    }
+    if (!eventsPaused) {
+      // Flush buffered events
+      pausedEventBuffer.forEach(function (ev) { insertEventEntry(ev); });
+      pausedEventBuffer = [];
+    }
+    updatePauseIndicator();
+  }
+
+  function updatePauseIndicator() {
+    var indicator = document.getElementById('pause-indicator');
+    if (!indicator) return;
+    if (eventsPaused && pausedEventBuffer.length > 0) {
+      indicator.textContent = '(' + pausedEventBuffer.length + ' buffered)';
+      indicator.style.display = 'inline';
+    } else {
+      indicator.style.display = 'none';
+    }
+  }
+
+  function toggleToastMute() {
+    toastsMuted = !toastsMuted;
+    var btn = document.getElementById('mute-toasts');
+    if (btn) {
+      btn.textContent = toastsMuted ? 'Unmute' : 'Mute';
+      btn.title = toastsMuted ? 'Enable toast notifications' : 'Mute toast notifications';
     }
   }
 
@@ -1210,6 +1263,20 @@
     });
   }
 
+  var pauseEventsBtn = document.getElementById('pause-events');
+  if (pauseEventsBtn) {
+    pauseEventsBtn.addEventListener('click', function () {
+      toggleEventPause();
+    });
+  }
+
+  var muteToastsBtn = document.getElementById('mute-toasts');
+  if (muteToastsBtn) {
+    muteToastsBtn.addEventListener('click', function () {
+      toggleToastMute();
+    });
+  }
+
   // -----------------------------------------------------------------------
   // Zoom controls
   // -----------------------------------------------------------------------
@@ -1367,6 +1434,12 @@
         break;
       case '?':
         toggleHelp();
+        break;
+      case 'p':
+        toggleEventPause();
+        break;
+      case 'm':
+        toggleToastMute();
         break;
     }
   });
