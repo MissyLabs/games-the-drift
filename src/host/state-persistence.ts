@@ -32,6 +32,10 @@ export interface GameSnapshot {
   alliances: SerializedAlliance[];
   buildQueue: SerializedBuildEntry[];
   craftQueue?: SerializedCraftEntry[];
+  /** Per-player co-build counts (for scoring persistence). */
+  coBuildsCount?: Record<string, number>;
+  /** Per-player resource transfer counts (for scoring persistence). */
+  resourceTransfersCount?: Record<string, number>;
 }
 
 interface SerializedSector {
@@ -99,6 +103,8 @@ export class StatePersistence {
     alliances: Map<string, Alliance>,
     buildQueue: Map<string, { nodeId: string; sectorKey: string; structureType: string; builderPubkey: string; ticksRemaining: number; resourceCost: ResourceInventory }>,
     craftQueue?: Map<string, CraftJob>,
+    coBuildsCount?: Map<string, number>,
+    resourceTransfersCount?: Map<string, number>,
   ): Promise<void> {
     const snapshot: GameSnapshot = {
       version: 1,
@@ -147,6 +153,8 @@ export class StatePersistence {
         crafterPubkey: c.crafterPubkey,
         ticksRemaining: c.ticksRemaining,
       })) : [],
+      coBuildsCount: coBuildsCount ? Object.fromEntries(coBuildsCount) : undefined,
+      resourceTransfersCount: resourceTransfersCount ? Object.fromEntries(resourceTransfersCount) : undefined,
     };
 
     try {

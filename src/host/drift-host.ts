@@ -323,6 +323,20 @@ export class DriftHost {
       }
     }
 
+    // Restore scoring counters from snapshot
+    if (snapshot && snapshot.seed === this.seed) {
+      if (snapshot.coBuildsCount) {
+        for (const [k, v] of Object.entries(snapshot.coBuildsCount)) {
+          this.coBuildsCount.set(k, v);
+        }
+      }
+      if (snapshot.resourceTransfersCount) {
+        for (const [k, v] of Object.entries(snapshot.resourceTransfersCount)) {
+          this.resourceTransfersCount.set(k, v);
+        }
+      }
+    }
+
     this.spectator = new SpectatorPublisher(this.node);
 
     // Register this host in the service-discovery layer.
@@ -2074,6 +2088,8 @@ export class DriftHost {
       this.alliances,
       this.sectorManager.getBuildQueue(),
       this.tickProcessor.getCraftQueue(),
+      this.coBuildsCount,
+      this.resourceTransfersCount,
     );
   }
 

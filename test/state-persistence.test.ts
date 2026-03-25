@@ -342,4 +342,30 @@ describe('StatePersistence', () => {
     expect(player.sectorsExplored.size).toBe(0);
     expect(player.nodesOwned.size).toBe(0);
   });
+
+  it('persists and restores scoring counters (coBuilds, resourceTransfers)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'drift-persist-scoring-'));
+    const persistence = new StatePersistence(dir);
+
+    const sectors = generateWorld(TEST_SEED);
+    const players = new Map<string, PlayerState>();
+    players.set(PUBKEY_A, makePlayer(PUBKEY_A, ['0,0']));
+    const alliances = new Map<string, Alliance>();
+    const buildQueue = new Map();
+
+    const coBuilds = new Map<string, number>([[PUBKEY_A, 3]]);
+    const transfers = new Map<string, number>([[PUBKEY_A, 7]]);
+
+    await persistence.save(
+      TEST_SEED, 50, sectors, players, alliances, buildQueue,
+      undefined, coBuilds, transfers,
+    );
+
+    const snapshot = await persistence.load();
+    expect(snapshot).not.toBeNull();
+    expect(snapshot!.coBuildsCount).toEqual({ [PUBKEY_A]: 3 });
+    expect(snapshot!.resourceTransfersCount).toEqual({ [PUBKEY_A]: 7 });
+
+    await rm(dir, { recursive: true });
+  });
 });
