@@ -93,6 +93,12 @@ export const WALL_DECAY_RESISTANCE = 0.5;
 /** Maximum level a structure can be upgraded to. */
 export const MAX_STRUCTURE_LEVEL = 3;
 
+/** Maximum number of alliances a single player can be a member of simultaneously. */
+export const MAX_ALLIANCES_PER_PLAYER = 3;
+
+/** Minimum interval (in ms) between sector:enter messages from the same player. */
+export const SECTOR_ENTER_COOLDOWN_MS = 2_000;
+
 /** CRYSTAL cost multiplier per upgrade level (cost = base * level). */
 export const UPGRADE_COST_MULTIPLIER = 1.5;
 

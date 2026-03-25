@@ -52,6 +52,8 @@ import {
   DEDUP_CACHE_SIZE,
   CRAFTING_RECIPES,
   MAX_RESOURCE_BALANCE,
+  MAX_ALLIANCES_PER_PLAYER,
+  SECTOR_ENTER_COOLDOWN_MS,
 } from '../shared/constants.js';
 import {
   encodePayload,
@@ -799,6 +801,9 @@ export class DriftHost {
   /** Counter for resource transfers per player (pubkey → count). */
   private readonly resourceTransfersCount: Map<string, number> = new Map();
 
+  /** Last sector:enter timestamp per player (pubkey → timestamp). */
+  private readonly lastSectorEnterTime: Map<string, number> = new Map();
+
   private trackInvalidRequest(pubkey: string): void {
     const count = (this.invalidRequestCounts.get(pubkey) ?? 0) + 1;
     this.invalidRequestCounts.set(pubkey, count);
@@ -909,6 +914,14 @@ export class DriftHost {
     );
     if (existing) {
       console.log(`[DriftHost] Players already allied in "${existing.name}"`);
+      return;
+    }
+
+    // Check alliance limit per player
+    const accepterAlliances = this.getPlayerAlliances(accepter).length;
+    const proposerAlliances = this.getPlayerAlliances(proposer).length;
+    if (accepterAlliances >= MAX_ALLIANCES_PER_PLAYER || proposerAlliances >= MAX_ALLIANCES_PER_PLAYER) {
+      console.warn(`[DriftHost] Alliance rejected: one or both players at max alliances (${MAX_ALLIANCES_PER_PLAYER})`);
       return;
     }
 
@@ -1400,6 +1413,15 @@ export class DriftHost {
   private handleSectorEnter(sector: Coords, playerPubkey: string): void {
     const player = this.players.get(playerPubkey);
     if (!player) return;
+
+    // Rate limit sector enters to prevent rapid scanning
+    const now = Date.now();
+    const lastEnter = this.lastSectorEnterTime.get(playerPubkey) ?? 0;
+    if (now - lastEnter < SECTOR_ENTER_COOLDOWN_MS) {
+      console.warn(`[DriftHost] Sector enter rate limited for ${playerPubkey.slice(0, 16)}...`);
+      return;
+    }
+    this.lastSectorEnterTime.set(playerPubkey, now);
 
     // Verify the sector is within explorable bounds
     const sectorState = this.sectorManager.getSector(sector);
