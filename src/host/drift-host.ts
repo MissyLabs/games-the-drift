@@ -385,6 +385,10 @@ export class DriftHost {
     if (this.spectatorServer) {
       await this.spectatorServer.start();
       this.spectatorServer.updateSnapshot(this.buildWorldSnapshot());
+      // Bridge spectator events from Leyline pub/sub to browser WebSockets.
+      this.spectator.setOnEvent((event) => {
+        this.spectatorServer!.pushEvent(event);
+      });
     }
 
     this.log.info(

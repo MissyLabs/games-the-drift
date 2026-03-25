@@ -20,7 +20,16 @@ import { Logger } from '../shared/logger.js';
  */
 export class SpectatorPublisher {
   private readonly log = new Logger({ component: 'Spectator' });
+  private _onEvent: ((event: Record<string, unknown>) => void) | null = null;
   constructor(private node: MagicNode) {}
+
+  /**
+   * Register a callback that is invoked for every published event.
+   * Used by the embedded spectator web server to relay events to browsers.
+   */
+  setOnEvent(cb: ((event: Record<string, unknown>) => void) | null): void {
+    this._onEvent = cb;
+  }
 
   /**
    * Encode `event` as UTF-8 JSON and broadcast it on {@link SPECTATE_TAG}.
@@ -33,6 +42,10 @@ export class SpectatorPublisher {
       await this.node.broadcast([SPECTATE_TAG], encodePayload(event));
     } catch (err) {
       this.log.error('Failed to publish event', { error: String(err) });
+    }
+    // Relay to embedded web server if configured.
+    if (this._onEvent) {
+      try { this._onEvent(event); } catch { /* ignore */ }
     }
   }
 
