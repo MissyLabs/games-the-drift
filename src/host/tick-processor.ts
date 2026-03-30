@@ -420,10 +420,24 @@ export class TickProcessor {
         break;
       }
 
-      case 'rare-node':
-        // Temporarily increase production rates for nodes in this sector
-        // (applied as bonus during resource processing)
+      case 'rare-node': {
+        // Temporarily boost production for all owned nodes in this sector
+        const bonus = (event.data.productionBonus as number) ?? 2;
+        for (const node of sector.nodes) {
+          if (node.owner) {
+            const player = this.players.get(node.owner);
+            if (player) {
+              const resource = node.resource;
+              const amount = bonus;
+              player.inventory[resource] = Math.min(
+                MAX_RESOURCE_BALANCE,
+                (player.inventory[resource] ?? 0) + amount,
+              );
+            }
+          }
+        }
         break;
+      }
     }
   }
 

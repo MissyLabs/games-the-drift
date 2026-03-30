@@ -66,6 +66,43 @@
   var zoomLevel = 1.0;
 
   // -----------------------------------------------------------------------
+  // Canvas terrain renderer
+  // -----------------------------------------------------------------------
+
+  var terrainCanvas = document.getElementById('terrain-canvas');
+  var terrainRenderer = null;
+  if (terrainCanvas && window.TerrainRenderer) {
+    terrainRenderer = new TerrainRenderer(terrainCanvas);
+    terrainRenderer.startAnimation();
+
+    // Size canvas to fill viewport
+    function sizeTerrainCanvas() {
+      var viewport = document.getElementById('grid-viewport');
+      if (viewport && terrainCanvas) {
+        terrainCanvas.style.width = '100%';
+        terrainCanvas.style.height = '100%';
+        terrainRenderer.resize();
+        if (world) terrainRenderer.render(world, selectedSector, getBotColor);
+      }
+    }
+    window.addEventListener('resize', sizeTerrainCanvas);
+    setTimeout(sizeTerrainCanvas, 100);
+
+    // Canvas click handler for sector selection
+    terrainCanvas.addEventListener('click', function (evt) {
+      if (!terrainRenderer) return;
+      var rect = terrainCanvas.getBoundingClientRect();
+      var coords = terrainRenderer.getSectorAt(evt.clientX - rect.left, evt.clientY - rect.top);
+      if (coords) {
+        selectedSector = coords;
+        terrainRenderer.render(world, selectedSector, getBotColor);
+        renderSectorDetails(selectedSector);
+        renderMinimap();
+      }
+    });
+  }
+
+  // -----------------------------------------------------------------------
   // WebSocket connection
   // -----------------------------------------------------------------------
 
@@ -213,13 +250,14 @@
    */
   function flashSector(coords, flashClass) {
     if (!coords || !animationsEnabled) return;
-    var cell = sectorGrid.querySelector('[data-x="' + coords.x + '"][data-y="' + coords.y + '"]');
-    if (!cell) return;
-    cell.classList.remove('claim-flash', 'decay-flash', 'build-flash');
-    // Force reflow to restart animation
-    void cell.offsetWidth;
-    cell.classList.add(flashClass);
-    setTimeout(function () { cell.classList.remove(flashClass); }, 900);
+    if (terrainRenderer) {
+      var colorMap = {
+        'claim-flash': '#10b981',
+        'build-flash': '#3b82f6',
+        'decay-flash': '#ef4444'
+      };
+      terrainRenderer.flashSector(coords, colorMap[flashClass] || '#06b6d4');
+    }
   }
 
   function applyClaimEvent(e) {
@@ -354,65 +392,9 @@
   // -----------------------------------------------------------------------
 
   function renderGrid() {
-    if (!world || !world.sectors || world.sectors.length === 0) {
-      sectorGrid.innerHTML = '<p style="color: var(--text-dim)">Waiting for world data...</p>';
-      return;
-    }
-
-    // Determine grid bounds.
-    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    world.sectors.forEach(function (s) {
-      if (s.coords.x < minX) minX = s.coords.x;
-      if (s.coords.x > maxX) maxX = s.coords.x;
-      if (s.coords.y < minY) minY = s.coords.y;
-      if (s.coords.y > maxY) maxY = s.coords.y;
-    });
-
-    var cols = maxX - minX + 1;
-    var rows = maxY - minY + 1;
-
-    sectorGrid.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
-    sectorGrid.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
-
-    // Build a lookup.
-    var lookup = {};
-    world.sectors.forEach(function (s) {
-      lookup[s.coords.x + ',' + s.coords.y] = s;
-    });
-
-    sectorGrid.innerHTML = '';
-
-    // Render rows top-to-bottom (minY first = top).
-    for (var y = minY; y <= maxY; y++) {
-      for (var x = minX; x <= maxX; x++) {
-        var sector = lookup[x + ',' + y];
-        var cell = document.createElement('div');
-        cell.className = 'sector-cell';
-
-        if (selectedSector && selectedSector.x === x && selectedSector.y === y) {
-          cell.classList.add('selected');
-        }
-
-        if (sector) {
-          cell.innerHTML = renderSectorCell(sector);
-          cell.dataset.x = x;
-          cell.dataset.y = y;
-          // Heat map: sectors with more claimed nodes glow brighter
-          var claimedCount = sector.nodes.filter(function (n) { return n.owner; }).length;
-          var totalNodes = sector.nodes.length || 1;
-          var heat = claimedCount / totalNodes;
-          if (heat > 0) {
-            cell.style.borderColor = 'rgba(6, 182, 212, ' + (0.3 + heat * 0.5) + ')';
-            cell.style.boxShadow = '0 0 ' + Math.round(heat * 8) + 'px rgba(6, 182, 212, ' + (heat * 0.3) + ')';
-          }
-          cell.addEventListener('click', onSectorClick);
-        } else {
-          cell.style.opacity = '0.3';
-          cell.innerHTML = '<span class="sector-coords">(' + x + ',' + y + ')</span>';
-        }
-
-        sectorGrid.appendChild(cell);
-      }
+    if (!world || !world.sectors || world.sectors.length === 0) return;
+    if (terrainRenderer) {
+      terrainRenderer.render(world, selectedSector, getBotColor);
     }
   }
 

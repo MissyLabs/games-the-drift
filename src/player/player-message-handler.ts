@@ -22,6 +22,7 @@ import type {
   ChallengeAlreadyClaimedPayload,
   AllianceProposePayload,
   ResourceInventory,
+  NodeState,
   TerrainType,
 } from '../shared/types.js';
 import { decodePayload, encodePayload } from '../shared/messages.js';
@@ -48,6 +49,7 @@ export interface PlayerMessageContext {
 
   // --- Player state (mutable) ---
   inventory: ResourceInventory;
+  readonly ownedNodes: Map<string, NodeState>;
   currentSectorState: SectorStatePayload | null;
   sectorEnteredAt: number;
   allies: Set<string>;
@@ -240,10 +242,18 @@ export class PlayerMessageHandler {
     }
   }
 
-  /** React to a node:claimed broadcast — log if the new owner is us. */
+  /** React to a node:claimed broadcast — track if the new owner is us. */
   private handleNodeClaimed(payload: NodeClaimedPayload): void {
     const myPubkey = this.ctx.getPublicKeyHex();
     if (payload.owner === myPubkey) {
+      this.ctx.ownedNodes.set(payload.nodeId, {
+        nodeId: payload.nodeId,
+        owner: myPubkey,
+        resource: ((payload as unknown as Record<string, string>).resource ?? 'CRYSTAL') as import('../shared/types.js').ResourceType,
+        productionRate: 1,
+        structures: [],
+        challenge: null,
+      });
       this.ctx.log.info(` Successfully claimed node ${payload.nodeId}!`);
     }
   }
@@ -269,15 +279,19 @@ export class PlayerMessageHandler {
     );
   }
 
-  /** Log craft completion (resources already applied server-side). */
+  /** Apply craft outputs to local inventory and log completion. */
   private handleCraftComplete(payload: {
     craftedBy: string;
     recipeId: string;
     outputs: Record<string, number>;
   }): void {
     if (payload.craftedBy === this.ctx.getPublicKeyHex()) {
+      for (const [res, amt] of Object.entries(payload.outputs)) {
+        this.ctx.inventory[res] = (this.ctx.inventory[res] ?? 0) + amt;
+      }
       this.ctx.log.info(
-        ` Craft complete: ${payload.recipeId} → ${JSON.stringify(payload.outputs)}`,
+        ` Craft complete: ${payload.recipeId} → ${JSON.stringify(payload.outputs)} ` +
+          `(total: ${JSON.stringify(this.ctx.inventory)})`,
       );
     }
   }

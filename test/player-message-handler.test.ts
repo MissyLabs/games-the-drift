@@ -27,6 +27,7 @@ function makeContext(overrides: Partial<PlayerMessageContext> = {}): PlayerMessa
     worldSeed: null,
     gameConfig: null,
     inventory: { CRYSTAL: 0 },
+    ownedNodes: new Map(),
     currentSectorState: null,
     sectorEnteredAt: 0,
     allies: new Set(),

@@ -32,7 +32,8 @@
         </div>
       </div>
       <div id="grid-viewport">
-        <div id="sector-grid"></div>
+        <canvas id="terrain-canvas"></canvas>
+        <div id="sector-grid" style="display:none"></div>
       </div>
       <div id="minimap-container" title="World overview — click to navigate">
         <canvas id="minimap" width="120" height="120"></canvas>
@@ -164,6 +165,7 @@
 
   <div id="toast-container"></div>
 
+  <script src="terrain.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
