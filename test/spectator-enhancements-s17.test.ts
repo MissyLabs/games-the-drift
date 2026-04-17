@@ -161,20 +161,25 @@ describe('teleporter network visualization - CSS', () => {
 // ---------------------------------------------------------------------------
 
 describe('sector heat map - JS', () => {
-  it('calculates heat as claimed nodes divided by total nodes', () => {
-    expect(js).toContain('claimedCount / totalNodes');
+  it('renderGrid delegates to terrainRenderer', () => {
+    const fn = js.substring(js.indexOf('function renderGrid'), js.indexOf('function renderGrid') + 300);
+    expect(fn).toContain('terrainRenderer.render(');
   });
 
-  it('sets borderColor based on heat value', () => {
-    expect(js).toContain('cell.style.borderColor');
+  it('terrainRenderer is initialised from terrain-canvas element', () => {
+    expect(js).toContain('terrain-canvas');
+    expect(js).toContain('TerrainRenderer');
   });
 
-  it('sets boxShadow based on heat value', () => {
-    expect(js).toContain('cell.style.boxShadow');
+  it('terrainRenderer.render is called with world and getBotColor', () => {
+    const fn = js.substring(js.indexOf('function renderGrid'), js.indexOf('function renderGrid') + 300);
+    expect(fn).toContain('getBotColor');
   });
 
-  it('uses cyan color (6, 182, 212) in heat map', () => {
-    expect(js).toContain('6, 182, 212');
+  it('flashSector maps flash classes to color strings for canvas renderer', () => {
+    const fn = js.substring(js.indexOf('function flashSector'), js.indexOf('function flashSector') + 500);
+    expect(fn).toContain('terrainRenderer.flashSector(coords,');
+    expect(fn).toContain('#10b981');
   });
 });
 

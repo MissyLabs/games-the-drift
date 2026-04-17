@@ -81,10 +81,9 @@ describe('spectator CSS - minimap', () => {
   });
 
   it('grid-panel has position relative for minimap', () => {
-    const gridPanelSection = css.substring(
-      css.indexOf('#grid-panel {'),
-      css.indexOf('#grid-panel {') + 300
-    );
+    // Find the standalone #grid-panel { block (not the "main > #grid-panel" flex rule)
+    const standaloneIdx = css.indexOf('\n#grid-panel {');
+    const gridPanelSection = css.substring(standaloneIdx, standaloneIdx + 300);
     expect(gridPanelSection).toContain('position: relative');
   });
 });

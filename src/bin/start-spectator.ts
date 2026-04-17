@@ -60,6 +60,7 @@ process.on('SIGTERM', shutdown);
 
 async function main() {
   await node.start();
+  await node.waitForPeers(1, 15_000);
   log.info('Leyline node started, subscribing to spectator feed');
 
   // Subscribe to spectator events and relay them to browsers.

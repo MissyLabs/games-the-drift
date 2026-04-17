@@ -1101,6 +1101,113 @@
         ctx.restore();
       }
     }
+
+    // --- Tactical label below node ---
+    drawNodeLabel(ctx, node, nx, ny, nr, owned, getBotColor);
+  }
+
+  var RESOURCE_SHORT = { CRYSTAL: 'CRY', ORE: 'ORE', PLASMA: 'PLS' };
+  var STRUCTURE_ICONS = {
+    extractor: '\u2692',   // ⚒
+    refinery: '\u2697',    // ⚗
+    beacon: '\u2609',      // ☉
+    wall: '\u2B1C',        // ⬜ (shield-like)
+    teleporter: '\u29BF'   // ⦿
+  };
+
+  function drawNodeLabel(ctx, node, nx, ny, nr, owned, getBotColor) {
+    ctx.save();
+
+    var res = RESOURCE_SHORT[node.resource] || '???';
+    var rc = RESOURCE_COLORS[node.resource] || RESOURCE_COLORS.CRYSTAL;
+
+    // Build label lines
+    var line1 = res;
+    if (owned) {
+      line1 = res + ' \u2022 ' + node.owner.slice(0, 6); // • short owner
+    }
+    var line2 = '';
+    if (node.structures && node.structures.length > 0) {
+      var parts = [];
+      for (var i = 0; i < node.structures.length; i++) {
+        var s = node.structures[i];
+        var icon = STRUCTURE_ICONS[s.type] || '?';
+        var label = icon;
+        if (s.level > 1) label += s.level;
+        parts.push(label);
+      }
+      line2 = parts.join(' ');
+    }
+
+    var fontSize = Math.max(7, Math.min(11, nr * 0.36));
+    ctx.font = fontSize + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    var w1 = ctx.measureText(line1).width;
+    var w2 = line2 ? ctx.measureText(line2).width : 0;
+    var padX = 5;
+    var padY = 2;
+    var lineH = fontSize + 2;
+    var lines = line2 ? 2 : 1;
+    var pillW = Math.max(w1, w2) + padX * 2;
+    var pillH = lineH * lines + padY * 2;
+    var pillX = nx - pillW / 2;
+    var pillY = ny + nr + 4;
+
+    // Dark pill background with rounded corners
+    var cornerR = 3;
+    ctx.fillStyle = 'rgba(8, 10, 16, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(pillX + cornerR, pillY);
+    ctx.lineTo(pillX + pillW - cornerR, pillY);
+    ctx.quadraticCurveTo(pillX + pillW, pillY, pillX + pillW, pillY + cornerR);
+    ctx.lineTo(pillX + pillW, pillY + pillH - cornerR);
+    ctx.quadraticCurveTo(pillX + pillW, pillY + pillH, pillX + pillW - cornerR, pillY + pillH);
+    ctx.lineTo(pillX + cornerR, pillY + pillH);
+    ctx.quadraticCurveTo(pillX, pillY + pillH, pillX, pillY + pillH - cornerR);
+    ctx.lineTo(pillX, pillY + cornerR);
+    ctx.quadraticCurveTo(pillX, pillY, pillX + cornerR, pillY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle border matching resource color
+    ctx.strokeStyle = rgba(rc.r, rc.g, rc.b, owned ? 0.5 : 0.2);
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    // Line 1: resource (+ owner if claimed)
+    var textY = pillY + padY;
+    if (owned) {
+      // Resource in resource color
+      ctx.fillStyle = rgba(rc.r, rc.g, rc.b, 0.95);
+      var resW = ctx.measureText(res + ' \u2022 ').width;
+      var fullW = w1;
+      var startX = nx - fullW / 2;
+      ctx.textAlign = 'left';
+      ctx.fillText(res, startX, textY);
+
+      // Dot separator
+      ctx.fillStyle = 'rgba(150, 150, 150, 0.5)';
+      ctx.fillText(' \u2022 ', startX + ctx.measureText(res).width, textY);
+
+      // Owner ID in owner color
+      var oc = hexToRgb(getBotColor(node.owner));
+      ctx.fillStyle = rgba(Math.min(255, oc.r + 40), Math.min(255, oc.g + 40), Math.min(255, oc.b + 40), 0.95);
+      ctx.fillText(node.owner.slice(0, 6), startX + resW, textY);
+      ctx.textAlign = 'center';
+    } else {
+      ctx.fillStyle = rgba(rc.r, rc.g, rc.b, 0.7);
+      ctx.fillText(line1, nx, textY);
+    }
+
+    // Line 2: structure icons
+    if (line2) {
+      ctx.fillStyle = 'rgba(200, 195, 180, 0.8)';
+      ctx.fillText(line2, nx, textY + lineH);
+    }
+
+    ctx.restore();
   }
 
   function drawStructure(ctx, st, nx, ny, nr, t, idx, total) {
@@ -1695,24 +1802,51 @@
       this._drawNodes(ctx, sector, rect, t, getBotColor);
     }
 
-    // Coordinate label - small gray text, top-left corner
+    // --- Sector header label: terrain name + coordinates ---
     ctx.save();
-    ctx.font = 'bold 9px sans-serif';
-    ctx.globalAlpha = 0.4;
-    ctx.fillStyle = '#c8c0b0';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('(' + sector.coords.x + ',' + sector.coords.y + ')', rect.x + 4, rect.y + 4);
-    ctx.restore();
+    var labelFont = Math.max(9, Math.min(13, rect.w * 0.035));
+    var coordFont = Math.max(8, labelFont - 1);
+    var terrainName = terrain.charAt(0).toUpperCase() + terrain.slice(1);
+    var coordStr = '(' + sector.coords.x + ',' + sector.coords.y + ')';
 
-    // Terrain label - very subtle, bottom right
-    ctx.save();
-    ctx.font = '8px sans-serif';
-    ctx.globalAlpha = 0.2;
-    ctx.fillStyle = '#e0d8c8';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(terrain, rect.x + rect.w - 4, rect.y + rect.h - 4);
+    ctx.font = 'bold ' + labelFont + 'px sans-serif';
+    var tnW = ctx.measureText(terrainName).width;
+    ctx.font = coordFont + 'px sans-serif';
+    var coW = ctx.measureText(coordStr).width;
+    var hPadX = 6, hPadY = 3, hGap = 6;
+    var hPillW = tnW + hGap + coW + hPadX * 2;
+    var hPillH = labelFont + hPadY * 2;
+    var hPillX = rect.x + 6;
+    var hPillY = rect.y + 6;
+    var hCr = 3;
+
+    // Pill background
+    ctx.fillStyle = 'rgba(8, 10, 16, 0.6)';
+    ctx.beginPath();
+    ctx.moveTo(hPillX + hCr, hPillY);
+    ctx.lineTo(hPillX + hPillW - hCr, hPillY);
+    ctx.quadraticCurveTo(hPillX + hPillW, hPillY, hPillX + hPillW, hPillY + hCr);
+    ctx.lineTo(hPillX + hPillW, hPillY + hPillH - hCr);
+    ctx.quadraticCurveTo(hPillX + hPillW, hPillY + hPillH, hPillX + hPillW - hCr, hPillY + hPillH);
+    ctx.lineTo(hPillX + hCr, hPillY + hPillH);
+    ctx.quadraticCurveTo(hPillX, hPillY + hPillH, hPillX, hPillY + hPillH - hCr);
+    ctx.lineTo(hPillX, hPillY + hCr);
+    ctx.quadraticCurveTo(hPillX, hPillY, hPillX + hCr, hPillY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Terrain name
+    var terrainColors = { plains: '#7cc46a', volcanic: '#e85830', crystalline: '#70b8e0', barren: '#c4a86a' };
+    ctx.font = 'bold ' + labelFont + 'px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = terrainColors[terrain] || '#c8c0b0';
+    ctx.fillText(terrainName, hPillX + hPadX, hPillY + hPillH / 2);
+
+    // Coordinates
+    ctx.font = coordFont + 'px sans-serif';
+    ctx.fillStyle = 'rgba(160, 155, 145, 0.7)';
+    ctx.fillText(coordStr, hPillX + hPadX + tnW + hGap, hPillY + hPillH / 2);
     ctx.restore();
   };
 

@@ -78,26 +78,27 @@ describe('spectator JS - flashSector helper', () => {
     expect(js).toContain('function flashSector(coords, flashClass)');
   });
 
-  it('queries sector cell by data attributes', () => {
+  it('delegates to terrainRenderer.flashSector', () => {
     const fn = js.substring(js.indexOf('function flashSector'), js.indexOf('function flashSector') + 500);
-    expect(fn).toContain("data-x=\"' + coords.x");
-    expect(fn).toContain("data-y=\"' + coords.y");
+    expect(fn).toContain('terrainRenderer.flashSector(coords,');
   });
 
-  it('removes all flash classes before adding new one', () => {
+  it('has a color map for flash class names', () => {
     const fn = js.substring(js.indexOf('function flashSector'), js.indexOf('function flashSector') + 500);
-    expect(fn).toContain("classList.remove('claim-flash', 'decay-flash', 'build-flash')");
+    expect(fn).toContain('claim-flash');
+    expect(fn).toContain('build-flash');
+    expect(fn).toContain('decay-flash');
   });
 
-  it('forces reflow to restart animation', () => {
+  it('maps claim-flash to green (#10b981)', () => {
     const fn = js.substring(js.indexOf('function flashSector'), js.indexOf('function flashSector') + 500);
-    expect(fn).toContain('void cell.offsetWidth');
+    expect(fn).toContain('#10b981');
   });
 
-  it('removes flash class after timeout', () => {
+  it('maps build-flash to blue and decay-flash to red', () => {
     const fn = js.substring(js.indexOf('function flashSector'), js.indexOf('function flashSector') + 500);
-    expect(fn).toContain('setTimeout');
-    expect(fn).toContain('classList.remove(flashClass)');
+    expect(fn).toContain('#3b82f6');
+    expect(fn).toContain('#ef4444');
   });
 });
 
