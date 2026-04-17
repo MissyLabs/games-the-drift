@@ -476,5 +476,34 @@ describe('PlayerActionEngine', () => {
 
       expect(ctx.enterSector).not.toHaveBeenCalled();
     });
+
+    it('handles missing adjacentSectors defensively', async () => {
+      vi.spyOn(ctx.solver, 'solve').mockResolvedValue(null);
+      vi.spyOn(ctx.builder, 'decideBuild').mockReturnValue(null);
+      vi.spyOn(ctx.builder, 'decideUpgrade').mockReturnValue(null);
+      vi.spyOn(ctx.builder, 'decideCraft').mockReturnValue(null);
+
+      ctx.currentSectorState = {
+        ...(makeSectorState({
+          nodes: [makeNode({ nodeId: 'n-1', owner: MY_PUBKEY })],
+        }) as any),
+        adjacentSectors: undefined,
+      };
+
+      await expect(engine.execute()).resolves.toBeUndefined();
+    });
+
+    it('handles missing nodes defensively', async () => {
+      vi.spyOn(ctx.builder, 'decideBuild').mockReturnValue(null);
+      vi.spyOn(ctx.builder, 'decideUpgrade').mockReturnValue(null);
+      vi.spyOn(ctx.builder, 'decideCraft').mockReturnValue(null);
+
+      ctx.currentSectorState = {
+        ...(makeSectorState() as any),
+        nodes: undefined,
+      };
+
+      await expect(engine.execute()).resolves.toBeUndefined();
+    });
   });
 });
