@@ -95,6 +95,14 @@ export class PlayerActionEngine {
     await this.explore(state);
   }
 
+  private nodesOf(state: SectorStatePayload | null): NodeState[] {
+    return Array.isArray(state?.nodes) ? state.nodes : [];
+  }
+
+  private adjacentOf(state: SectorStatePayload | null): Coords[] {
+    return Array.isArray(state?.adjacentSectors) ? state.adjacentSectors : [];
+  }
+
   // -------------------------------------------------------------------------
   // Step 1: Challenge solving
   // -------------------------------------------------------------------------
@@ -105,7 +113,7 @@ export class PlayerActionEngine {
   ): Promise<void> {
     if (state === null || this.ctx.solver.isSolving()) return;
 
-    for (const node of state.nodes) {
+    for (const node of this.nodesOf(state)) {
       if (node.owner === null && node.challenge !== null) {
         this.ctx.log.info(
           ` Attempting to solve challenge on ${node.nodeId}...`,
@@ -151,13 +159,13 @@ export class PlayerActionEngine {
     if (state === null) return;
 
     // Refresh owned-node map from the latest sector snapshot.
-    for (const node of state.nodes) {
+    for (const node of this.nodesOf(state)) {
       if (node.owner === myPubkey) {
         this.ctx.ownedNodes.set(node.nodeId, node);
       }
     }
 
-    const myNodes = state.nodes.filter((n) => n.owner === myPubkey);
+    const myNodes = this.nodesOf(state).filter((n) => n.owner === myPubkey);
     const buildDecision = this.ctx.builder.decideBuild(myNodes, this.ctx.inventory);
 
     if (buildDecision !== null) {
@@ -193,7 +201,7 @@ export class PlayerActionEngine {
   ): Promise<void> {
     if (state === null || this.ctx.hostPeerId === null) return;
 
-    const myNodes = state.nodes.filter((n) => n.owner === myPubkey);
+    const myNodes = this.nodesOf(state).filter((n) => n.owner === myPubkey);
     const upgradeDecision = this.ctx.builder.decideUpgrade(myNodes, this.ctx.inventory);
 
     if (upgradeDecision !== null) {
@@ -229,7 +237,7 @@ export class PlayerActionEngine {
   ): Promise<void> {
     if (state === null || this.ctx.hostPeerId === null) return;
 
-    const myNodes = state.nodes.filter((n) => n.owner === myPubkey);
+    const myNodes = this.nodesOf(state).filter((n) => n.owner === myPubkey);
     const craftDecision = this.ctx.builder.decideCraft(myNodes, this.ctx.inventory);
 
     if (craftDecision !== null) {
@@ -267,7 +275,7 @@ export class PlayerActionEngine {
 
     // Track other players in this sector
     this.ctx.nearbyPlayers.clear();
-    for (const node of state.nodes) {
+    for (const node of this.nodesOf(state)) {
       if (node.owner && node.owner !== myPubkey) {
         this.ctx.nearbyPlayers.add(node.owner);
       }
@@ -329,7 +337,7 @@ export class PlayerActionEngine {
 
   private async explore(state: SectorStatePayload | null): Promise<void> {
     if (state !== null) {
-      const unclaimedWithChallenge = state.nodes.filter(
+      const unclaimedWithChallenge = this.nodesOf(state).filter(
         (n) => n.owner === null && n.challenge !== null,
       );
 
@@ -339,7 +347,7 @@ export class PlayerActionEngine {
         if (teleported) return;
 
         const nextSector = this.ctx.explorer.chooseNextSector(
-          state.adjacentSectors,
+          this.adjacentOf(state),
         );
         if (nextSector !== null) {
           await this.ctx.enterSector(nextSector);
@@ -370,7 +378,7 @@ export class PlayerActionEngine {
     const myPubkey = this.ctx.getPublicKeyHex();
 
     // Find a teleporter in the current sector that we own
-    const sourceTeleporterNode = state.nodes.find(n =>
+    const sourceTeleporterNode = this.nodesOf(state).find(n =>
       n.owner === myPubkey &&
       n.structures.some(s => s.type === 'teleporter' && s.buildProgress >= 100),
     );
@@ -408,7 +416,7 @@ export class PlayerActionEngine {
     // Prefer teleporting to unvisited sectors or sectors far away
     if (this.ctx.explorer.getVisited().has(`${destSector.x},${destSector.y}`)) {
       // Only teleport to visited sectors if we've visited most adjacent ones
-      const unvisitedAdj = state.adjacentSectors.filter(
+      const unvisitedAdj = this.adjacentOf(state).filter(
         adj => !this.ctx.explorer.getVisited().has(`${adj.x},${adj.y}`),
       );
       if (unvisitedAdj.length > 0) return false;
