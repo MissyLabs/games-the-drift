@@ -114,6 +114,7 @@ export class DmDispatcher {
             ctx.log.warn(` Solver pubkey mismatch: claimed ${solPayload.solverPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
             return;
           }
+          if (!envelope.senderPeerId) { ctx.log.warn(' Missing senderPeerId for challenge:solution'); return; }
           await this.handleChallengeSolution(
             solPayload, envelope.senderPeerId, senderPubkey, ctx,
           );
@@ -126,6 +127,7 @@ export class DmDispatcher {
             ctx.log.warn(` Builder pubkey mismatch: claimed ${buildPayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
             return;
           }
+          if (!envelope.senderPeerId) { ctx.log.warn(' Missing senderPeerId for build:request'); return; }
           await this.handleBuildRequest(
             buildPayload, envelope.senderPeerId, senderPubkey, ctx,
           );
@@ -149,6 +151,7 @@ export class DmDispatcher {
           break;
 
         case 'resource:transfer':
+          if (!envelope.senderPeerId) { ctx.log.warn(' Missing senderPeerId for resource:transfer'); return; }
           await this.handleResourceTransfer(
             payload as unknown as ResourceTransferPayload,
             senderPubkey, envelope.senderPeerId, ctx,
@@ -167,6 +170,7 @@ export class DmDispatcher {
             ctx.log.warn(` Upgrade pubkey mismatch: claimed ${upgradePayload.builderPubkeyHex.slice(0, 16)}... but envelope from ${senderPubkey.slice(0, 16)}...`);
             return;
           }
+          if (!envelope.senderPeerId) { ctx.log.warn(' Missing senderPeerId for upgrade:request'); return; }
           await this.handleUpgradeRequest(
             upgradePayload, envelope.senderPeerId, senderPubkey, ctx,
           );
@@ -179,6 +183,7 @@ export class DmDispatcher {
             ctx.log.warn(` Crafter pubkey mismatch`);
             return;
           }
+          if (!envelope.senderPeerId) { ctx.log.warn(' Missing senderPeerId for craft:request'); return; }
           await this.handleCraftRequest(
             craftPayload, envelope.senderPeerId, senderPubkey, ctx,
           );
@@ -191,6 +196,7 @@ export class DmDispatcher {
             ctx.log.warn(` Teleport pubkey mismatch`);
             return;
           }
+          if (!envelope.senderPeerId) { ctx.log.warn(' Missing senderPeerId for teleport:request'); return; }
           await this.handleTeleportRequest(
             teleportPayload, envelope.senderPeerId, senderPubkey, ctx,
           );

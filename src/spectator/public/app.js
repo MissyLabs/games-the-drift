@@ -39,6 +39,24 @@
   /** Buffered events while paused. */
   var pausedEventBuffer = [];
 
+  /** Command Center state. */
+  var eventHistory = [];
+  var EVENT_HISTORY_MAX = 500;
+  var spotlightPlayer = null;
+  var spotlightAutoEnabled = true;
+  var leaderboardSortKey = 'overall';
+  var leaderboardSortAsc = false;
+  var leaderboardSearch = '';
+  var playerSearch = '';
+  var scrubberActive = false;
+  var scrubberEvents = [];
+  var scrubberIndex = -1;
+  var scrubberTimer = null;
+  var activityBuckets = {};
+  var eventCategoryCounts = {};
+  var lastTickTimestamp = 0;
+  var eventSeqCounter = 0;
+
   // -----------------------------------------------------------------------
   // DOM references
   // -----------------------------------------------------------------------
@@ -59,6 +77,26 @@
   const zoomOutBtn = document.getElementById('zoom-out');
   const zoomResetBtn = document.getElementById('zoom-reset');
   const zoomLevelEl = document.getElementById('zoom-level');
+
+  const threatLevelEl = document.getElementById('threat-level');
+  const tickCountdownEl = document.getElementById('tick-countdown');
+  const clockEl = document.getElementById('clock');
+  const intelBriefing = document.getElementById('intel-briefing');
+  const spotlightBanner = document.getElementById('spotlight-banner');
+  const spotlightPrevBtn = document.getElementById('spotlight-prev');
+  const spotlightNextBtn = document.getElementById('spotlight-next');
+  const spotlightClearBtn = document.getElementById('spotlight-clear');
+  const leaderboardSearchEl = document.getElementById('leaderboard-search');
+  const playerSearchEl = document.getElementById('player-search');
+  const scrubberRange = document.getElementById('scrubber-range');
+  const scrubberStatus = document.getElementById('scrubber-status');
+  const scrubberDetail = document.getElementById('scrubber-detail');
+  const scrubberPrevBtn = document.getElementById('scrubber-prev');
+  const scrubberNextBtn = document.getElementById('scrubber-next');
+  const scrubberPlayBtn = document.getElementById('scrubber-play');
+  const sectorXEl = document.getElementById('sector-x');
+  const sectorYEl = document.getElementById('sector-y');
+  const jumpSectorBtn = document.getElementById('jump-sector');
 
   /** Currently active event filter category. */
   var activeFilter = 'all';
@@ -159,6 +197,7 @@
     switch (msg.type) {
       case 'snapshot':
         world = msg.world;
+        if (world && world.timestamp) lastTickTimestamp = world.timestamp;
         trackScoreHistory();
         trackTimeline();
         renderGrid();
@@ -169,14 +208,22 @@
         renderPlayers();
         renderAlliances();
         renderStats();
+        updateSpotlightAutoPick();
+        updateSpotlightBanner();
+        renderIntelBriefing();
         renderTimeline();
         updateStatusBar();
+        updateClock();
         if (selectedSector) renderSectorDetails(selectedSector);
         break;
 
       case 'event':
         if (world) applyEvent(msg.event);
+        rememberEvent(msg.event);
         addEventLogEntry(msg.event);
+        updateSpotlightAutoPick();
+        updateSpotlightBanner();
+        renderIntelBriefing();
         break;
 
       case 'tick':
@@ -184,11 +231,14 @@
           world.tick = msg.tick;
           world.timestamp = msg.timestamp;
         }
+        if (msg.timestamp) lastTickTimestamp = msg.timestamp;
         trackScoreHistory();
         trackTimeline();
         renderTimeline();
         recordTickArrival();
+        renderIntelBriefing();
         updateStatusBar();
+        updateClock();
         break;
     }
   }
@@ -960,72 +1010,372 @@
   // Rendering: Leaderboard
   // -----------------------------------------------------------------------
 
+
+  function shortTime(ts) {
+    if (!ts) return '--:--:--';
+    var d = new Date(ts);
+    return d.toLocaleTimeString([], { hour12: false });
+  }
+
+  function getActivityScore(pubkeyHex) {
+    return activityBuckets[pubkeyHex] || 0;
+  }
+
+  function getPlayerByPubkey(pubkeyHex) {
+    if (!world || !world.players) return null;
+    return world.players.find(function (p) { return p.pubkeyHex === pubkeyHex; }) || null;
+  }
+
+  function getLeaderboardEntry(pubkeyHex) {
+    if (!world || !world.leaderboard) return null;
+    return world.leaderboard.find(function (e) { return e.pubkeyHex === pubkeyHex; }) || null;
+  }
+
+  function getSortedPlayersFromLeaderboard() {
+    if (!world || !world.leaderboard) return [];
+    var rows = world.leaderboard.slice();
+    rows.sort(function (a, b) {
+      var av = leaderboardSortKey === 'activity' ? getActivityScore(a.pubkeyHex) : (a[leaderboardSortKey] || 0);
+      var bv = leaderboardSortKey === 'activity' ? getActivityScore(b.pubkeyHex) : (b[leaderboardSortKey] || 0);
+      if (typeof av === 'string') av = av.toLowerCase();
+      if (typeof bv === 'string') bv = bv.toLowerCase();
+      if (av < bv) return leaderboardSortAsc ? -1 : 1;
+      if (av > bv) return leaderboardSortAsc ? 1 : -1;
+      return (b.overall || 0) - (a.overall || 0);
+    });
+    if (leaderboardSearch) {
+      var term = leaderboardSearch.toLowerCase();
+      rows = rows.filter(function (row) { return shortKey(row.pubkeyHex).toLowerCase().includes(term) || row.pubkeyHex.toLowerCase().includes(term); });
+    }
+    return rows;
+  }
+
+  function cycleSpotlight(direction) {
+    var rows = getSortedPlayersFromLeaderboard();
+    if (!rows.length) {
+      spotlightPlayer = null;
+      updateSpotlightBanner();
+      return;
+    }
+    var idx = rows.findIndex(function (row) { return row.pubkeyHex === spotlightPlayer; });
+    if (idx === -1) idx = 0;
+    else idx = (idx + direction + rows.length) % rows.length;
+    spotlightPlayer = rows[idx].pubkeyHex;
+    spotlightAutoEnabled = false;
+    updateSpotlightBanner();
+    renderLeaderboard();
+    renderPlayers();
+    renderGrid();
+    renderMinimap();
+  }
+
+  function updateSpotlightAutoPick() {
+    if (!spotlightAutoEnabled || !world || !world.leaderboard || !world.leaderboard.length) return;
+    var rows = world.leaderboard.slice().sort(function (a, b) {
+      var actDiff = getActivityScore(b.pubkeyHex) - getActivityScore(a.pubkeyHex);
+      if (actDiff !== 0) return actDiff;
+      return (b.overall || 0) - (a.overall || 0);
+    });
+    spotlightPlayer = rows[0].pubkeyHex;
+  }
+
+  function updateSpotlightBanner() {
+    if (!spotlightBanner) return;
+    if (!spotlightPlayer) {
+      spotlightBanner.className = 'spotlight-empty';
+      spotlightBanner.textContent = 'No spotlight target selected';
+      return;
+    }
+    var player = getPlayerByPubkey(spotlightPlayer);
+    var entry = getLeaderboardEntry(spotlightPlayer);
+    var activity = getActivityScore(spotlightPlayer);
+    spotlightBanner.className = '';
+    spotlightBanner.innerHTML =
+      '<div class="spotlight-title">Active lens</div>' +
+      '<div class="spotlight-main">' +
+        '<span class="spotlight-bot" style="color:' + getBotColor(spotlightPlayer) + '">' + shortKey(spotlightPlayer) + '</span>' +
+        '<span class="spotlight-score">Score ' + ((entry && entry.overall) || 0) + '</span>' +
+      '</div>' +
+      '<div class="spotlight-meta">' +
+        '<span>Nodes: ' + ((player && player.nodesOwned) || 0) + '</span>' +
+        '<span>Explored: ' + ((player && player.sectorsExplored) || 0) + '</span>' +
+        '<span>Activity: ' + activity + '</span>' +
+        '<span>Color: ' + getBotColor(spotlightPlayer) + '</span>' +
+      '</div>';
+  }
+
+  function getHotSector() {
+    if (!eventHistory.length) return null;
+    var counts = {};
+    eventHistory.slice(-80).forEach(function (ev) {
+      if (!ev.sector) return;
+      var key = sectorKey(ev.sector);
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    var bestKey = null;
+    var best = 0;
+    Object.keys(counts).forEach(function (key) {
+      if (counts[key] > best) {
+        best = counts[key];
+        bestKey = key;
+      }
+    });
+    if (!bestKey) return null;
+    var parts = bestKey.split(',');
+    return { label: '(' + parts[0] + ',' + parts[1] + ')', count: best };
+  }
+
+  function computeIntel() {
+    var intel = {
+      activePlayers: world && world.players ? world.players.length : 0,
+      totalProduction: 0,
+      claimedNodes: 0,
+      alliances: world && world.alliances ? world.alliances.length : 0,
+      eventsPerMinute: 0,
+      hotSector: getHotSector(),
+      threat: 'Low'
+    };
+    if (world && world.sectors) {
+      world.sectors.forEach(function (s) {
+        s.nodes.forEach(function (n) {
+          if (n.owner) intel.claimedNodes++;
+          intel.totalProduction += n.productionRate || 0;
+        });
+      });
+    }
+    var recent = eventHistory.filter(function (ev) { return Date.now() - (ev.__receivedAt || Date.now()) < 60000; });
+    intel.eventsPerMinute = recent.length;
+    var threatScore = recent.length + intel.alliances * 2;
+    if (threatScore >= 30) intel.threat = 'Critical';
+    else if (threatScore >= 18) intel.threat = 'High';
+    else if (threatScore >= 8) intel.threat = 'Medium';
+    return intel;
+  }
+
+  function renderIntelBriefing() {
+    if (!intelBriefing) return;
+    var intel = computeIntel();
+    var hotSector = intel.hotSector ? (intel.hotSector.label + ' · ' + intel.hotSector.count + ' events') : 'No hotspot yet';
+    var topCategory = Object.keys(eventCategoryCounts).sort(function (a, b) { return (eventCategoryCounts[b] || 0) - (eventCategoryCounts[a] || 0); })[0] || 'none';
+    intelBriefing.innerHTML =
+      '<div class="intel-card"><span class="intel-label">Active players</span><span class="intel-value">' + intel.activePlayers + '</span><span class="intel-subvalue">Connected operators in the fog</span></div>' +
+      '<div class="intel-card"><span class="intel-label">Production</span><span class="intel-value">' + intel.totalProduction + '</span><span class="intel-subvalue">Yield per tick across known nodes</span></div>' +
+      '<div class="intel-card"><span class="intel-label">Claimed nodes</span><span class="intel-value">' + intel.claimedNodes + '</span><span class="intel-subvalue">Territory under control</span></div>' +
+      '<div class="intel-card"><span class="intel-label">Alliances</span><span class="intel-value">' + intel.alliances + '</span><span class="intel-subvalue">Temporary friendships, naturally doomed</span></div>' +
+      '<div class="intel-card"><span class="intel-label">Hot sector</span><span class="intel-value">' + hotSector + '</span><span class="intel-subvalue">Most event traffic in recent history</span></div>' +
+      '<div class="intel-card"><span class="intel-label">Event tempo</span><span class="intel-value">' + intel.eventsPerMinute + '/min</span><span class="intel-subvalue">Dominant category: ' + topCategory + '</span></div>';
+
+    if (threatLevelEl) {
+      var cls = 'threat-low';
+      if (intel.threat === 'Medium') cls = 'threat-medium';
+      else if (intel.threat === 'High') cls = 'threat-high';
+      else if (intel.threat === 'Critical') cls = 'threat-critical';
+      threatLevelEl.className = 'threat-level ' + cls;
+      threatLevelEl.textContent = 'Threat: ' + intel.threat;
+    }
+  }
+
+  function renderActivityBars(pubkeyHex) {
+    var score = getActivityScore(pubkeyHex);
+    var pct = Math.max(6, Math.min(100, score * 12));
+    return '<div class="activity-bar"><div class="activity-fill" style="width:' + pct + '%"></div></div><span class="activity-value">' + score + '</span>';
+  }
+
+  function rememberEvent(event) {
+    if (!event) return;
+    event.__receivedAt = event.__receivedAt || Date.now();
+    event.__seq = eventSeqCounter++;
+    eventHistory.push(event);
+    if (eventHistory.length > EVENT_HISTORY_MAX) eventHistory.shift();
+
+    var actor = event.claimedBy || event.builtBy || event.pubkeyHex || event.actor || event.initiatedBy || event.player || null;
+    if (actor) activityBuckets[actor] = (activityBuckets[actor] || 0) + 1;
+
+    var cat = eventFilterCategory(event.event || 'unknown');
+    eventCategoryCounts[cat] = (eventCategoryCounts[cat] || 0) + 1;
+    scrubberEvents = eventHistory.slice();
+    updateScrubberBounds();
+  }
+
+  function updateScrubberBounds() {
+    if (!scrubberRange) return;
+    var max = Math.max(0, scrubberEvents.length - 1);
+    scrubberRange.max = String(max);
+    if (!scrubberActive) scrubberRange.value = String(max);
+    if (!scrubberEvents.length) {
+      scrubberRange.value = '0';
+      if (scrubberStatus) scrubberStatus.textContent = 'Live';
+      if (scrubberDetail) scrubberDetail.textContent = 'No event selected';
+    }
+  }
+
+  function highlightScrubberEvent() {
+    var entries = eventLog.querySelectorAll('.event-entry');
+    entries.forEach(function (entry) { entry.classList.remove('replay-selected'); });
+    if (!scrubberActive || scrubberIndex < 0) return;
+    var selected = scrubberEvents[scrubberIndex];
+    if (!selected) return;
+    var target = Array.prototype.find.call(entries, function (entry) {
+      return entry.dataset.seq === String(selected.__seq || '');
+    });
+    if (target) target.classList.add('replay-selected');
+  }
+
+  function renderScrubberDetail() {
+    if (!scrubberDetail || scrubberIndex < 0 || !scrubberEvents[scrubberIndex]) {
+      if (scrubberDetail) scrubberDetail.textContent = scrubberActive ? 'Replay position empty' : 'Live event stream';
+      return;
+    }
+    var ev = scrubberEvents[scrubberIndex];
+    scrubberDetail.innerHTML =
+      '<strong>' + (ev.event || 'event') + '</strong> · ' + shortTime(ev.__receivedAt) + '<br>' +
+      formatEventDescription(ev);
+    highlightScrubberEvent();
+  }
+
+  function toggleScrubber(forceState) {
+    scrubberActive = typeof forceState === 'boolean' ? forceState : !scrubberActive;
+    if (!scrubberActive) {
+      scrubberIndex = scrubberEvents.length - 1;
+      if (scrubberStatus) scrubberStatus.textContent = 'Live';
+      if (scrubberPlayBtn) scrubberPlayBtn.textContent = 'Play';
+      if (scrubberTimer) {
+        clearInterval(scrubberTimer);
+        scrubberTimer = null;
+      }
+    } else {
+      if (scrubberIndex < 0) scrubberIndex = Math.max(0, scrubberEvents.length - 1);
+      if (scrubberStatus) scrubberStatus.textContent = 'Replay';
+    }
+    if (scrubberRange) scrubberRange.value = String(Math.max(0, scrubberIndex));
+    renderScrubberDetail();
+  }
+
+  function scrubberGo(nextIndex) {
+    if (!scrubberEvents.length) return;
+    scrubberActive = true;
+    scrubberIndex = Math.max(0, Math.min(scrubberEvents.length - 1, nextIndex));
+    if (scrubberRange) scrubberRange.value = String(scrubberIndex);
+    if (scrubberStatus) scrubberStatus.textContent = 'Replay';
+    renderScrubberDetail();
+  }
+
+  function toggleScrubberPlayback() {
+    if (!scrubberEvents.length) return;
+    scrubberActive = true;
+    if (scrubberTimer) {
+      clearInterval(scrubberTimer);
+      scrubberTimer = null;
+      if (scrubberPlayBtn) scrubberPlayBtn.textContent = 'Play';
+      return;
+    }
+    if (scrubberPlayBtn) scrubberPlayBtn.textContent = 'Pause';
+    scrubberTimer = setInterval(function () {
+      if (scrubberIndex >= scrubberEvents.length - 1) {
+        clearInterval(scrubberTimer);
+        scrubberTimer = null;
+        if (scrubberPlayBtn) scrubberPlayBtn.textContent = 'Play';
+        return;
+      }
+      scrubberGo(scrubberIndex + 1);
+    }, 900);
+  }
+
+  function jumpToSectorFromInputs() {
+    if (!sectorXEl || !sectorYEl) return;
+    var x = parseInt(sectorXEl.value, 10);
+    var y = parseInt(sectorYEl.value, 10);
+    if (Number.isNaN(x) || Number.isNaN(y)) return;
+    selectedSector = { x: x, y: y };
+    renderGrid();
+    renderTeleporterLinks();
+    renderAllianceLinks();
+    renderSectorDetails(selectedSector);
+    renderMinimap();
+  }
+
+  function updateClock() {
+    if (clockEl) clockEl.textContent = shortTime(Date.now());
+    if (tickCountdownEl) {
+      if (!lastTickTimestamp || !knownTickInterval) {
+        tickCountdownEl.textContent = 'Next tick: --';
+      } else {
+        var remaining = Math.max(0, knownTickInterval - (Date.now() - lastTickTimestamp));
+        var seconds = Math.ceil(remaining / 1000);
+        tickCountdownEl.textContent = 'Next tick: ' + seconds + 's';
+      }
+    }
+  }
+
   function renderLeaderboard() {
     if (!world || !world.leaderboard || world.leaderboard.length === 0) {
-      leaderboardBody.innerHTML = '<tr><td colspan="6" style="color: var(--text-dim)">No scores yet</td></tr>';
+      leaderboardBody.innerHTML = '<tr><td colspan="7" class="placeholder">No leaderboard data yet</td></tr>';
       return;
     }
 
-    var sorted = world.leaderboard.slice().sort(function (a, b) {
-      return b.overall - a.overall;
+    var rows = getSortedPlayersFromLeaderboard();
+    leaderboardBody.innerHTML = '';
+    rows.forEach(function (entry, idx) {
+      var tr = document.createElement('tr');
+      tr.className = 'leaderboard-row' + (entry.pubkeyHex === spotlightPlayer ? ' spotlighted' : '');
+      tr.dataset.pubkey = entry.pubkeyHex;
+      tr.innerHTML =
+        '<td>' + (idx + 1) + '</td>' +
+        '<td style="color:' + getBotColor(entry.pubkeyHex) + '">' + shortKey(entry.pubkeyHex) + '</td>' +
+        '<td class="score-cell">' + (function(){ var history = scoreHistory[entry.pubkeyHex]; var color = getBotColor(entry.pubkeyHex); return (entry.overall || 0) + ' ' + sparklineSVG(history, color); })() + '</td>' +
+        '<td>' + (entry.territory || 0) + '</td>' +
+        '<td>' + (entry.exploration || 0) + '</td>' +
+        '<td>' + (entry.cooperation || 0) + '</td>' +
+        '<td class="activity-cell">' + renderActivityBars(entry.pubkeyHex) + '</td>';
+      tr.addEventListener('click', function () {
+        spotlightPlayer = entry.pubkeyHex;
+        spotlightAutoEnabled = false;
+        updateSpotlightBanner();
+        renderLeaderboard();
+        renderPlayers();
+        renderGrid();
+        renderMinimap();
+      });
+      leaderboardBody.appendChild(tr);
     });
-
-    var html = '';
-    sorted.forEach(function (entry, i) {
-      var color = getBotColor(entry.pubkeyHex);
-      var history = scoreHistory[entry.pubkeyHex];
-      html += '<tr>';
-      html += '<td>' + (i + 1) + '</td>';
-      html += '<td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + color + ';margin-right:4px;vertical-align:middle;"></span>' + shortKey(entry.pubkeyHex) + '</td>';
-      html += '<td class="score-cell">' + (entry.overall || 0).toFixed(1) + ' ' + sparklineSVG(history, color) + '</td>';
-      html += '<td>' + (entry.territory || 0).toFixed(0) + '</td>';
-      html += '<td>' + (entry.exploration || 0).toFixed(0) + '</td>';
-      html += '<td>' + (entry.cooperation || 0).toFixed(0) + '</td>';
-      html += '</tr>';
-    });
-
-    leaderboardBody.innerHTML = html;
   }
-
-  // -----------------------------------------------------------------------
-  // Rendering: Players
-  // -----------------------------------------------------------------------
 
   function renderPlayers() {
+    updateBotFilterOptions();
     if (!world || !world.players || world.players.length === 0) {
-      playersList.innerHTML = '<span style="color: var(--text-dim)">No players</span>';
+      playersList.innerHTML = '<p class="placeholder">No players connected</p>';
       return;
     }
 
-    var html = '';
-    world.players.forEach(function (p) {
-      html += '<div class="player-entry" data-pubkey="' + p.pubkeyHex + '" style="cursor:pointer" title="Click to filter events by this bot">';
-      html += '<div class="player-color-dot" style="background:' + getBotColor(p.pubkeyHex) + '"></div>';
-      html += '<span class="player-key">' + shortKey(p.pubkeyHex) + '</span>';
-      html += '<div class="player-resources">';
-      var inv = p.inventory || {};
-      html += '<span class="resource-crystal" title="Crystal">' + (inv.CRYSTAL || 0) + '</span>';
-      html += '<span class="resource-ore" title="Ore">' + (inv.ORE || 0) + '</span>';
-      html += '<span class="resource-plasma" title="Plasma">' + (inv.PLASMA || 0) + '</span>';
-      html += '</div>';
-      html += '</div>';
-    });
-
-    playersList.innerHTML = html;
-    // Click on player entry to filter events
-    playersList.querySelectorAll('.player-entry[data-pubkey]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        var pubkey = el.dataset.pubkey;
-        if (botFilterEl) botFilterEl.value = pubkey;
-        applyBotFilter(pubkey);
+    var players = world.players.slice();
+    if (playerSearch) {
+      var term = playerSearch.toLowerCase();
+      players = players.filter(function (p) {
+        return shortKey(p.pubkeyHex).toLowerCase().includes(term) || p.pubkeyHex.toLowerCase().includes(term);
       });
-    });
-    updateBotFilterOptions();
-  }
+    }
 
-  // -----------------------------------------------------------------------
-  // Rendering: Alliances
-  // -----------------------------------------------------------------------
+    playersList.innerHTML = '';
+    players.forEach(function (p) {
+      var row = document.createElement('div');
+      row.className = 'player-entry' + (p.pubkeyHex === spotlightPlayer ? ' spotlighted' : '');
+      row.innerHTML =
+        '<span class="player-color-dot" style="background:' + getBotColor(p.pubkeyHex) + '"></span>' +
+        '<span class="player-key">' + shortKey(p.pubkeyHex) + '</span>' +
+        '<span class="player-stats">N:' + (p.nodesOwned || 0) + ' · S:' + (p.sectorsExplored || 0) + '</span>' +
+        '<span class="activity-cell">' + renderActivityBars(p.pubkeyHex) + '</span>';
+      row.addEventListener('click', function () {
+        spotlightPlayer = p.pubkeyHex;
+        spotlightAutoEnabled = false;
+        updateSpotlightBanner();
+        renderPlayers();
+        renderLeaderboard();
+        renderGrid();
+        renderMinimap();
+      });
+      playersList.appendChild(row);
+    });
+  }
 
   function renderAlliances() {
     if (!world || !world.alliances || world.alliances.length === 0) {
@@ -1074,6 +1424,7 @@
     var bot = eventPrimaryBot(event);
 
     entry.dataset.category = category;
+    entry.dataset.seq = String(event.__seq != null ? event.__seq : '');
     if (bot) entry.dataset.bot = bot;
     entry.innerHTML = '<span class="event-tick">[' + tick + ']</span>' +
       '<span class="event-type ' + typeClass + '">' + type + '</span> ' +
@@ -1160,13 +1511,13 @@
   function formatEventDescription(e) {
     switch (e.event) {
       case 'territory:claimed':
-        return shortKey(e.claimedBy) + ' claimed ' + e.nodeId + ' at (' + e.sector.x + ',' + e.sector.y + ')';
+        return shortKey(e.claimedBy) + ' claimed ' + (e.nodeId || '?') + (e.sector ? ' at (' + e.sector.x + ',' + e.sector.y + ')' : '');
       case 'structure:built':
-        return shortKey(e.builtBy) + ' built ' + e.structure + ' on ' + e.nodeId;
+        return shortKey(e.builtBy) + ' built ' + (e.structure || '?') + ' on ' + (e.nodeId || '?');
       case 'structure:decayed':
-        return e.nodeId + ' decayed (owner: ' + shortKey(e.previousOwner) + ')';
+        return (e.nodeId || '?') + ' decayed (owner: ' + shortKey(e.previousOwner) + ')';
       case 'alliance:formed':
-        return e.allianceName + ' formed (' + e.members.length + ' members)';
+        return (e.allianceName || '?') + ' formed (' + (e.members ? e.members.length : 0) + ' members)';
       case 'player:joined':
         return shortKey(e.pubkeyHex) + ' joined the game';
       case 'player:left':
@@ -1182,16 +1533,18 @@
       case 'upgrade:completed':
         return shortKey(e.upgradedBy) + ' upgraded ' + e.structure + ' to L' + e.newLevel;
       case 'sector:discovered':
-        return shortKey(e.discoveredBy) + ' discovered (' + e.sector.x + ',' + e.sector.y + ') [' + e.terrain + ']';
+        return shortKey(e.discoveredBy) + (e.sector ? ' discovered (' + e.sector.x + ',' + e.sector.y + ')' : ' discovered sector') + ' [' + (e.terrain || '?') + ']';
       case 'sector:event':
-        return '(' + e.sector.x + ',' + e.sector.y + ') ' + e.description;
+        return (e.sector ? '(' + e.sector.x + ',' + e.sector.y + ') ' : '') + (e.description || '');
       case 'game:started':
         if (e.tickInterval) knownTickInterval = e.tickInterval;
         return 'Game started (grid: ' + e.gridSize + ', tick: ' + e.tickInterval + 'ms)';
       case 'game:stopped':
         return 'Game stopped after ' + e.tick + ' ticks';
       case 'teleport:used':
-        return shortKey(e.playerPubkey) + ' teleported (' + e.fromSector.x + ',' + e.fromSector.y + ') → (' + e.toSector.x + ',' + e.toSector.y + ')';
+        return shortKey(e.playerPubkey) + ' teleported' +
+          (e.fromSector ? ' (' + e.fromSector.x + ',' + e.fromSector.y + ')' : '') +
+          (e.toSector ? ' → (' + e.toSector.x + ',' + e.toSector.y + ')' : '');
       case 'leaderboard:update':
         return e.leaderboard ? e.leaderboard.length + ' bots ranked' : '';
       case 'map:overview':
@@ -1420,6 +1773,7 @@
 
   function recordTickArrival() {
     var now = Date.now();
+    lastTickTimestamp = now;
     tickTimestamps.push(now);
     if (tickTimestamps.length > 5) tickTimestamps.shift();
     updateConnectionQuality();
@@ -1520,10 +1874,16 @@
         evt.preventDefault();
         break;
       case 'Escape':
-        selectedSector = null;
-        sectorDetails.innerHTML = '<p class="placeholder">Click a sector to view details</p>';
-        renderGrid();
-        renderTeleporterLinks();
+        if (helpOverlay && helpOverlay.style.display !== 'none') {
+          toggleHelp();
+        } else if (settingsOverlay && settingsOverlay.style.display !== 'none') {
+          toggleSettings();
+        } else {
+          selectedSector = null;
+          sectorDetails.innerHTML = '<p class="placeholder">Click a sector to view details</p>';
+          renderGrid();
+          renderTeleporterLinks();
+        }
         evt.preventDefault();
         break;
       case 'ArrowUp':
@@ -1547,6 +1907,24 @@
         break;
       case 's':
         toggleSettings();
+        break;
+      case '[':
+        cycleSpotlight(-1);
+        break;
+      case ']':
+        cycleSpotlight(1);
+        break;
+      case ',':
+        scrubberGo(Math.max(0, scrubberIndex - 1));
+        break;
+      case '.':
+        scrubberGo(Math.min(scrubberEvents.length - 1, scrubberIndex + 1));
+        break;
+      case 'j':
+        if (sectorXEl) sectorXEl.focus();
+        break;
+      case 'f':
+        if (leaderboardSearchEl) leaderboardSearchEl.focus();
         break;
     }
   });
@@ -1659,6 +2037,17 @@
     });
   }
 
+  var spotlightAutoCheckbox = document.getElementById('setting-spotlight-auto');
+  if (spotlightAutoCheckbox) {
+    spotlightAutoCheckbox.addEventListener('change', function () {
+      spotlightAutoEnabled = spotlightAutoCheckbox.checked;
+      updateSpotlightAutoPick();
+      updateSpotlightBanner();
+      renderLeaderboard();
+      renderPlayers();
+    });
+  }
+
   // Minimap setting
   var minimapCheckbox = document.getElementById('setting-minimap');
   var minimapContainer = document.getElementById('minimap-container');
@@ -1672,6 +2061,71 @@
   // Init
   // -----------------------------------------------------------------------
 
+  if (leaderboardSearchEl) {
+    leaderboardSearchEl.addEventListener('input', function () {
+      leaderboardSearch = leaderboardSearchEl.value.trim();
+      renderLeaderboard();
+    });
+  }
+
+  if (playerSearchEl) {
+    playerSearchEl.addEventListener('input', function () {
+      playerSearch = playerSearchEl.value.trim();
+      renderPlayers();
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.sort-btn'), function (btn) {
+    btn.addEventListener('click', function () {
+      var nextKey = btn.dataset.sort || 'overall';
+      if (leaderboardSortKey === nextKey) leaderboardSortAsc = !leaderboardSortAsc;
+      else {
+        leaderboardSortKey = nextKey;
+        leaderboardSortAsc = false;
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('.sort-btn'), function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      renderLeaderboard();
+    });
+  });
+
+  if (spotlightPrevBtn) spotlightPrevBtn.addEventListener('click', function () { cycleSpotlight(-1); });
+  if (spotlightNextBtn) spotlightNextBtn.addEventListener('click', function () { cycleSpotlight(1); });
+  if (spotlightClearBtn) spotlightClearBtn.addEventListener('click', function () {
+    spotlightPlayer = null;
+    spotlightAutoEnabled = false;
+    updateSpotlightBanner();
+    renderLeaderboard();
+    renderPlayers();
+    renderGrid();
+    renderMinimap();
+  });
+
+  if (scrubberRange) {
+    scrubberRange.addEventListener('input', function () {
+      scrubberGo(parseInt(scrubberRange.value, 10) || 0);
+    });
+  }
+  if (scrubberPrevBtn) scrubberPrevBtn.addEventListener('click', function () { scrubberGo(Math.max(0, scrubberIndex - 1)); });
+  if (scrubberNextBtn) scrubberNextBtn.addEventListener('click', function () { scrubberGo(Math.min(scrubberEvents.length - 1, scrubberIndex + 1)); });
+  if (scrubberPlayBtn) scrubberPlayBtn.addEventListener('click', function () { toggleScrubberPlayback(); });
+
+  if (jumpSectorBtn) jumpSectorBtn.addEventListener('click', jumpToSectorFromInputs);
+  if (sectorXEl) {
+    sectorXEl.addEventListener('keydown', function (evt) {
+      if (evt.key === 'Enter') jumpToSectorFromInputs();
+    });
+  }
+  if (sectorYEl) {
+    sectorYEl.addEventListener('keydown', function (evt) {
+      if (evt.key === 'Enter') jumpToSectorFromInputs();
+    });
+  }
+
+  setInterval(updateClock, 1000);
+  updateClock();
+  updateSpotlightBanner();
+  renderIntelBriefing();
   renderColorLegend();
   connect();
 

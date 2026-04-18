@@ -111,7 +111,7 @@ export async function verifyPayload(
   const canonical = canonicalize(withoutSig);
   const data = new TextEncoder().encode(canonical);
   const sigBytes = Buffer.from(signature, 'hex');
-  return verify(publicKey, sigBytes, data);
+  return verify(publicKey, data, sigBytes);
 }
 
 // ---------------------------------------------------------------------------
