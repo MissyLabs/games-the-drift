@@ -178,7 +178,8 @@ describe('spectator JS - score history tracking', () => {
   it('tracks score on tick', () => {
     // tick case comes after event case in the switch
     const tickStart = js.indexOf("case 'tick':");
-    const tickSection = js.substring(tickStart, tickStart + 200);
+    const tickEnd = js.indexOf('break;', tickStart);
+    const tickSection = js.substring(tickStart, tickEnd);
     expect(tickSection).toContain('trackScoreHistory()');
   });
 

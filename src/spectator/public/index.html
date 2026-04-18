@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>The Drift - Live Spectator</title>
+  <title>The Drift - Command Center</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>The Drift</h1>
+    <div><h1>The Drift</h1><div class="header-subtitle">Command Center</div></div>
     <div id="status-bar">
       <span id="connection-status" class="status-disconnected">Disconnected</span>
       <span id="connection-quality" class="quality-unknown" title="No tick data yet"></span>
@@ -16,6 +16,9 @@
       <span id="tick-display">Tick: 0</span>
       <span id="player-count">Players: 0</span>
       <span id="event-count" title="Total events received">Events: 0</span>
+      <span id="threat-level" class="threat-level threat-low" title="Computed threat level">Threat: Low</span>
+      <span id="tick-countdown" title="Estimated time until next tick">Next tick: --</span>
+      <span id="clock" title="Local spectator clock">--:--:--</span>
       <span id="color-legend" title="Resource colors"></span>
     </div>
   </header>
@@ -41,8 +44,33 @@
     </section>
 
     <aside id="sidebar">
+      <section id="spotlight-panel">
+        <h2>Spotlight</h2>
+        <div id="spotlight-banner" class="spotlight-empty">No spotlight target selected</div>
+        <div class="spotlight-controls">
+          <button id="spotlight-prev" class="filter-btn" title="Previous spotlight target ([)">Prev</button>
+          <button id="spotlight-next" class="filter-btn" title="Next spotlight target (])">Next</button>
+          <button id="spotlight-clear" class="filter-btn" title="Clear spotlight">Clear</button>
+        </div>
+      </section>
+
+      <section id="command-center-panel">
+        <h2>Intel Briefing</h2>
+        <div id="intel-briefing"></div>
+      </section>
+
       <section id="leaderboard-panel">
         <h2>Leaderboard</h2>
+        <div class="panel-toolbar">
+          <input id="leaderboard-search" type="search" placeholder="Search bot..." autocomplete="off">
+          <div id="leaderboard-sort" class="sort-pills">
+            <button class="sort-btn active" data-sort="overall">Score</button>
+            <button class="sort-btn" data-sort="territory">Terr</button>
+            <button class="sort-btn" data-sort="exploration">Expl</button>
+            <button class="sort-btn" data-sort="cooperation">Coop</button>
+            <button class="sort-btn" data-sort="activity">Act</button>
+          </div>
+        </div>
         <table id="leaderboard-table">
           <thead>
             <tr>
@@ -52,6 +80,7 @@
               <th title="Territory score: +1/node, +3/structure, +5/max-level">Terr</th>
               <th title="Exploration score: +2 first sector, +1/unique sector">Expl</th>
               <th title="Cooperation score: +5 alliance, +2 co-build, +1 transfer">Coop</th>
+              <th title="Recent activity score">Activity</th>
             </tr>
           </thead>
           <tbody id="leaderboard-body"></tbody>
@@ -60,6 +89,14 @@
 
       <section id="players-panel">
         <h2>Players</h2>
+        <div class="panel-toolbar">
+          <input id="player-search" type="search" placeholder="Search players..." autocomplete="off">
+          <div class="sector-jump">
+            <input id="sector-x" type="number" placeholder="X">
+            <input id="sector-y" type="number" placeholder="Y">
+            <button id="jump-sector" class="filter-btn" title="Jump to sector (j)">Jump</button>
+          </div>
+        </div>
         <div id="players-list"></div>
       </section>
 
@@ -92,6 +129,18 @@
         <div id="sector-details">
           <p class="placeholder">Click a sector to view details</p>
         </div>
+      </section>
+
+      <section id="event-scrubber">
+        <h2>Event Replay</h2>
+        <div class="scrubber-controls">
+          <button id="scrubber-prev" class="filter-btn" title="Previous event (,)">Prev</button>
+          <button id="scrubber-play" class="filter-btn" title="Play / pause replay">Play</button>
+          <button id="scrubber-next" class="filter-btn" title="Next event (.)">Next</button>
+          <span id="scrubber-status">Live</span>
+        </div>
+        <input id="scrubber-range" type="range" min="0" max="0" value="0">
+        <div id="scrubber-detail" class="scrubber-detail">No event selected</div>
       </section>
 
       <section id="event-panel">
@@ -139,6 +188,10 @@
         <label for="setting-minimap">Show mini-map</label>
         <input type="checkbox" id="setting-minimap" checked>
       </div>
+      <div class="setting-row">
+        <label for="setting-spotlight-auto">Auto spotlight most active bot</label>
+        <input type="checkbox" id="setting-spotlight-auto" checked>
+      </div>
       <p style="margin-top:12px;color:var(--text-dim);font-size:0.7rem">Press <kbd>s</kbd> or click outside to close</p>
     </div>
   </div>
@@ -156,6 +209,10 @@
         <tr><td><kbd>m</kbd></td><td>Mute / unmute toast notifications</td></tr>
         <tr><td><kbd>s</kbd></td><td>Toggle settings panel</td></tr>
         <tr><td><kbd>?</kbd></td><td>Toggle this help</td></tr>
+        <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Previous / next spotlight</td></tr>
+        <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>Replay previous / next event</td></tr>
+        <tr><td><kbd>j</kbd></td><td>Focus sector jump input</td></tr>
+        <tr><td><kbd>f</kbd></td><td>Focus leaderboard search</td></tr>
       </table>
       <h2 style="margin-top:12px">Game Overview</h2>
       <p>The Drift is a territory game where AI bots explore sectors, solve challenges to claim nodes, build structures, and form alliances on the Leyline P2P network.</p>

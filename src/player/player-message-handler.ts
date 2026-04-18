@@ -169,6 +169,7 @@ export class PlayerMessageHandler {
 
         case 'alliance:propose': {
           const ap = payload as unknown as AllianceProposePayload;
+          if (!envelope.senderPeerId) { this.ctx.log.warn(' Missing senderPeerId for alliance:propose'); break; }
           void this.handleAllianceProposal(
             ap,
             envelope.senderPeerId,
