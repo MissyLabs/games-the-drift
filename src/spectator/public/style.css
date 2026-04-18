@@ -898,6 +898,40 @@ kbd {
   z-index: 4;
 }
 
+#concept-art-panel .art-note {
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+#concept-art-panel .art-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+#concept-art-panel .art-grid a {
+  display: block;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-primary);
+  line-height: 0;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+#concept-art-panel .art-grid a:hover {
+  border-color: var(--accent-cyan);
+  transform: translateY(-1px);
+}
+
+#concept-art-panel .art-grid img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
